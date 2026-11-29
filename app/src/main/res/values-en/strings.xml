@@ -21,7 +21,7 @@
     <string name="layers">DIM LAYERS</string>
     <string name="layers_hint">Layers stack. The more layers, the darker the screen.</string>
     <string name="layer_hw">Hardware brightness</string>
-    <string name="layer_hw_hint">Brightness of the panel itself. 0% is the system minimum; on Pixel with Even Dimmer it goes even lower.</string>
+    <string name="layer_hw_hint">Brightness of the panel itself. Never below 3 percent, so the screen stays readable even if the veil disappears. On Pixel with Even Dimmer it goes below the system minimum.</string>
     <string name="layer_extra">System Extra Dim</string>
     <string name="layer_extra_hint">Android color matrix on top of everything. Works even where overlays are hidden.</string>
     <string name="layer_extra_root_hint">Root required: direct changes to protected Android settings.</string>
@@ -83,7 +83,7 @@
     <string name="show_handle">Floating reset button</string>
     <string name="show_handle_hint">A tiny circle at the right edge. Tap to open, hold to turn off</string>
     <string name="volume_keys">Volume keys adjust dimming</string>
-    <string name="volume_keys_hint">Accessibility service required. Volume keys change the veil by ±5%</string>
+    <string name="volume_keys_hint">Requires the Accessibility service. Volume keys change the veil by ±5 percent, only when there is no call and no audio playing. Press volume down three times for emergency off.</string>
     <string name="volume_on">Service enabled</string>
     <string name="volume_off">Service disabled — tap to open settings</string>
     <string name="haptics">Haptic feedback</string>
@@ -246,4 +246,6 @@
     <string name="root_unknown_desc">Tap \"Check root\": the app never asks for su on its own.</string>
     <string name="reset_restore_failed">Settings were reset, but the system brightness could not be restored (no su response or no permission to modify settings). The original brightness log was kept — the rollback will be retried on next start or via \"Restore system brightness\".</string>
     <string name="percent_fmt">%1$d%%</string>
+    <string name="volume_dir">Volume up = darker</string>
+    <string name="volume_dir_hint">Turn off so that volume up makes the screen brighter</string>
 </resources>

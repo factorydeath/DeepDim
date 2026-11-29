@@ -240,6 +240,13 @@ public final class SettingsActivity extends Activity {
             }
         });
 
+        BehaviorRow volumeDir = bindSwitchRow(R.id.rowVolumeDir, R.string.volume_dir,
+                R.string.volume_dir_hint, prefs.volumeUpDarker());
+        volumeDir.toggle.setOnCheckedChangeListener((button, checked) -> {
+            if (updating) return;
+            prefs.setVolumeUpDarker(checked);
+        });
+
         BehaviorRow sysfs = bindSwitchRow(R.id.rowSysfs, R.string.sysfs,
                 R.string.sysfs_hint, prefs.sysfsEnabled());
         sysfsToggle = sysfs.toggle;
