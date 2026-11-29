@@ -15,6 +15,8 @@ public final class DimState {
 
     /** Доп. затемнение активного приложения (0, если правила нет). */
     public int appBoost;
+    /** Доп. тонировка активного приложения (0, если правила нет). */
+    public int appWarm;
     public String activePackage = "";
 
     public static DimState fromPrefs(Context context) {
@@ -42,15 +44,18 @@ public final class DimState {
         s.extraEnabled = extraEnabled;
         s.extra = extra;
         s.appBoost = appBoost;
+        s.appWarm = appWarm;
         s.activePackage = activePackage;
         return s;
     }
 
     public int effectiveDim() {
-        return Math.max(0, Math.min(95, dim + appBoost));
+        return Math.max(0, Math.min(SafetyPolicy.VEIL_MAX, dim + appBoost));
     }
 
+    /** Тонировка с учётом правила приложения: «+N% тепло» добавляется к базовой. */
     public int effectiveWarmth() {
-        return warmEnabled ? Math.max(0, Math.min(100, warmth)) : 0;
+        int base = warmEnabled ? warmth : 0;
+        return Math.max(0, Math.min(100, base + appWarm));
     }
 }

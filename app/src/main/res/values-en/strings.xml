@@ -139,8 +139,6 @@
     <string name="notif_channel">Screen dimming</string>
     <string name="notif_channel_desc">Ongoing notification for active dimming</string>
     <string name="notif_title">DeepDim is active</string>
-    <string name="notif_text">Veil %1$d%% · Extra Dim %2$d%% · Brightness %3$d%%</string>
-    <string name="notif_text_rootless">Veil %1$d%% · Brightness %2$d%%</string>
     <string name="notif_minus">−10%%</string>
     <string name="notif_plus">+10%%</string>
     <string name="notif_off">Turn off</string>
@@ -242,4 +240,8 @@
     <string name="toast_emergency_off">Emergency off: dimming removed</string>
     <string name="handle_desc">DeepDim reset button: tap to open, hold to turn off</string>
     <string name="veil_capped">The veil is limited to %1$d%%: on Android 12+ a denser window blocks touches. Go deeper with Extra Dim, brightness or the Accessibility service.</string>
+    <string name="notif_part_veil">Veil %1$d%%</string>
+    <string name="notif_part_extra">Extra Dim %1$d%%</string>
+    <string name="notif_part_hw">Brightness %1$d%%</string>
+    <string name="notif_no_layers">No layers available — check permissions</string>
 </resources>
