@@ -230,6 +230,9 @@ public final class MainActivity extends Activity {
         hwRow = bindLayer(R.id.rowHw, R.string.layer_hw, R.string.layer_hw_hint);
         extraRow = bindLayer(R.id.rowExtra, R.string.layer_extra, R.string.layer_extra_hint);
         warmRow = bindLayer(R.id.rowWarm, R.string.layer_warm, R.string.layer_warm_hint);
+        // Пределы безопасности видны и на слайдерах, а не только в сервисе.
+        hwRow.slider.setRange(SafetyPolicy.HW_MIN, 100);
+        extraRow.slider.setRange(0, SafetyPolicy.EXTRA_MAX);
 
         hwRow.toggle.setOnCheckedChangeListener((button, checked) -> {
             if (updating) return;

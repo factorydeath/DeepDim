@@ -480,7 +480,7 @@ public final class SettingsActivity extends Activity {
     }
 
     private void showRuleDialog(AppRule rule) {
-        final int[] values = {clamp(rule.boost, 0, 60), clamp(rule.warm, 0, 60)};
+        final int[] values = {clamp(rule.boost, 0, AppRule.MAX), clamp(rule.warm, 0, AppRule.MAX)};
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -494,6 +494,7 @@ public final class SettingsActivity extends Activity {
         box.addView(boostTitle);
 
         ParamSlider boostSlider = new ParamSlider(this);
+        boostSlider.setRange(0, AppRule.MAX);
         boostSlider.setProgress(values[0]);
         box.addView(boostSlider, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 54)));
@@ -509,6 +510,7 @@ public final class SettingsActivity extends Activity {
         box.addView(warmTitle, warmParams);
 
         ParamSlider warmSlider = new ParamSlider(this);
+        warmSlider.setRange(0, AppRule.MAX);
         warmSlider.setProgress(values[1]);
         box.addView(warmSlider, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 54)));
