@@ -30,6 +30,7 @@ public final class RootSetup {
         final Context app = context.getApplicationContext();
         Thread t = new Thread(() -> {
             boolean root = RootShell.isAvailable();
+            Prefs.get(app).setRootState(root ? Prefs.ROOT_YES : Prefs.ROOT_NO);
             boolean granted = false;
             String log = root ? "root: uid=0" : "su недоступен";
             if (root) {

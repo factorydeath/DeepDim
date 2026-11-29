@@ -144,7 +144,7 @@ public final class DiagnosticsActivity extends Activity {
         sb.append('\n');
 
         sb.append("== brightness ==\n");
-        BrightnessEngine engine = new BrightnessEngine(this, prefs);
+        BrightnessEngine engine = BrightnessEngine.get(this);
         sb.append(engine.readSystemInfo()).append('\n');
         if (root) sb.append(engine.readExtraInfo()).append('\n');
         sb.append('\n');

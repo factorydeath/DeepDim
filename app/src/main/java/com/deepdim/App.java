@@ -4,7 +4,6 @@ import android.app.Application;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Context;
-import android.os.Build;
 
 public final class App extends Application {
 
@@ -14,10 +13,15 @@ public final class App extends Application {
     public void onCreate() {
         super.onCreate();
         createChannel(this);
+        // Новый процесс: DimService в нём ещё не работает. Если журнал грязный,
+        // процесс умер с применёнными системными слоями (LMK, краш, Force stop) —
+        // откатываем их. Если затемнение должно продолжаться, DimService
+        // (START_STICKY или следующий запуск) применит слои заново через ту же
+        // очередь движка, уже после отката.
+        BrightnessEngine.get(this).restoreStaleAsync();
     }
 
     public static void createChannel(Context context) {
-        if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm =
                 (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;

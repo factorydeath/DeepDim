@@ -52,17 +52,30 @@ public final class Prefs {
     public boolean hwEnabled() { return sp.getBoolean("hw_enabled", true); }
     public void setHwEnabled(boolean v) { sp.edit().putBoolean("hw_enabled", v).apply(); }
 
-    public int hw() { return sp.getInt("hw", 15); }
-    public void setHw(int v) { sp.edit().putInt("hw", clamp(v, 0, 100)).apply(); }
+    public int hw() { return SafetyPolicy.clampHw(sp.getInt("hw", 15)); }
+    public void setHw(int v) { sp.edit().putInt("hw", SafetyPolicy.clampHw(v)).apply(); }
 
     public boolean extraEnabled() { return sp.getBoolean("extra_enabled", true); }
     public void setExtraEnabled(boolean v) { sp.edit().putBoolean("extra_enabled", v).apply(); }
 
-    public int extra() { return sp.getInt("extra", 60); }
-    public void setExtra(int v) { sp.edit().putInt("extra", clamp(v, 0, 100)).apply(); }
+    public int extra() { return SafetyPolicy.clampExtra(sp.getInt("extra", 60)); }
+    public void setExtra(int v) { sp.edit().putInt("extra", SafetyPolicy.clampExtra(v)).apply(); }
 
     public String lastPreset() { return sp.getString("last_preset", ""); }
     public void setLastPreset(String v) { sp.edit().putString("last_preset", v == null ? "" : v).apply(); }
+
+    // ------------------------------------------------------------------ root
+
+    public static final int ROOT_UNKNOWN = -1;
+    public static final int ROOT_NO = 0;
+    public static final int ROOT_YES = 1;
+
+    /**
+     * Результат последней проверки root, запущенной пользователем. Приложение
+     * не дёргает su само: без явной проверки root считается неизвестным.
+     */
+    public int rootState() { return sp.getInt("root_state", ROOT_UNKNOWN); }
+    public void setRootState(int v) { sp.edit().putInt("root_state", v).apply(); }
 
     // -------------------------------------------------------------- behavior
 
@@ -107,8 +120,8 @@ public final class Prefs {
 
     public int scheduleDim() { return sp.getInt("schedule_dim", 65); }
     public int scheduleWarm() { return sp.getInt("schedule_warm", 25); }
-    public int scheduleHw() { return sp.getInt("schedule_hw", 6); }
-    public int scheduleExtra() { return sp.getInt("schedule_extra", 70); }
+    public int scheduleHw() { return SafetyPolicy.clampHw(sp.getInt("schedule_hw", 6)); }
+    public int scheduleExtra() { return SafetyPolicy.clampExtra(sp.getInt("schedule_extra", 70)); }
 
     public boolean scheduleActive() { return sp.getBoolean("schedule_active", false); }
     public void setScheduleActive(boolean v) { sp.edit().putBoolean("schedule_active", v).apply(); }
@@ -135,47 +148,42 @@ public final class Prefs {
     public int preWarm() { return sp.getInt("pre_warm", 0); }
     public boolean preWarmEnabled() { return sp.getBoolean("pre_warm_enabled", true); }
     public boolean preHwEnabled() { return sp.getBoolean("pre_hw_enabled", true); }
-    public int preHw() { return sp.getInt("pre_hw", 15); }
+    public int preHw() { return SafetyPolicy.clampHw(sp.getInt("pre_hw", 15)); }
     public boolean preExtraEnabled() { return sp.getBoolean("pre_extra_enabled", true); }
-    public int preExtra() { return sp.getInt("pre_extra", 60); }
+    public int preExtra() { return SafetyPolicy.clampExtra(sp.getInt("pre_extra", 60)); }
 
     // --------------------------------------------------------------- journal
 
     public int origSys() { return sp.getInt("orig_sys", -1); }
     public int origMode() { return sp.getInt("orig_mode", -1); }
-    public void setOrigSys(int brightness, int mode) {
-        sp.edit().putInt("orig_sys", brightness).putInt("orig_mode", mode).apply();
+    // Журнал исходных значений пишется через commit(): он обязан попасть на диск
+    // до того, как движок изменит системную настройку, иначе после убийства
+    // процесса откатывать будет нечего.
+    public boolean setOrigSys(int brightness, int mode) {
+        return sp.edit().putInt("orig_sys", brightness).putInt("orig_mode", mode).commit();
     }
 
     public String origSysfs() { return sp.getString("orig_sysfs", ""); }
-    public void setOrigSysfs(String json) { sp.edit().putString("orig_sysfs", json == null ? "" : json).apply(); }
+    public boolean setOrigSysfs(String json) {
+        return sp.edit().putString("orig_sysfs", json == null ? "" : json).commit();
+    }
 
     public String hwMethod() { return sp.getString("hw_method", ""); }
-    public void setHwMethod(String m) { sp.edit().putString("hw_method", m == null ? "" : m).apply(); }
+    public void setHwMethod(String m) { sp.edit().putString("hw_method", m == null ? "" : m).commit(); }
 
     public String origExtraLevel() { return sp.getString("orig_extra_level", ""); }
     public String origExtraActivated() { return sp.getString("orig_extra_activated", ""); }
-    public void setOrigExtra(String level, String activated) {
-        sp.edit()
+    public boolean setOrigExtra(String level, String activated) {
+        return sp.edit()
                 .putString("orig_extra_level", level == null ? "" : level)
                 .putString("orig_extra_activated", activated == null ? "" : activated)
-                .apply();
+                .commit();
     }
 
     public boolean journalDirty() {
         return origSys() >= 0 || !origSysfs().isEmpty() || !origExtraLevel().isEmpty();
     }
 
-    public void clearJournal() {
-        sp.edit()
-                .remove("orig_sys")
-                .remove("orig_mode")
-                .remove("orig_sysfs")
-                .remove("hw_method")
-                .remove("orig_extra_level")
-                .remove("orig_extra_activated")
-                .apply();
-    }
 
     // ----------------------------------------------------------------- rules
 
@@ -224,8 +232,28 @@ public final class Prefs {
 
     // ----------------------------------------------------------------- misc
 
+    private static final String[] JOURNAL_KEYS = {
+            "orig_sys", "orig_mode", "orig_sysfs", "hw_method",
+            "orig_extra_level", "orig_extra_activated"
+    };
+
+    /** Полный сброс. Вызывать только когда журнал чист (откат состоялся). */
     public void clearAll() {
-        sp.edit().clear().apply();
+        sp.edit().clear().commit();
+    }
+
+    /**
+     * Сброс настроек с сохранением журнала исходной яркости: если откат не
+     * удался, журнал нужен, чтобы вернуть яркость позже.
+     */
+    public void clearAllExceptJournal() {
+        SharedPreferences.Editor editor = sp.edit();
+        java.util.Set<String> keep = new java.util.HashSet<>(java.util.Arrays.asList(JOURNAL_KEYS));
+        keep.add("root_state");
+        for (String key : sp.getAll().keySet()) {
+            if (!keep.contains(key)) editor.remove(key);
+        }
+        editor.commit();
     }
 
     private static int clamp(int v, int lo, int hi) {

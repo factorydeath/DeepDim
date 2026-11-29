@@ -8,10 +8,13 @@ public enum Preset {
             true, 30, 12, 28, 25, true, true),
     NIGHT("night", R.string.preset_night, R.drawable.ic_moon,
             true, 65, 25, 6, 70, true, true),
+    // Аппаратная яркость не ниже SafetyPolicy.HW_MIN, Extra Dim не выше
+    // SafetyPolicy.EXTRA_MAX: если вуаль пропадёт вместе с процессом, экран
+    // без неё должен остаться читаемым.
     CINEMA("cinema", R.string.preset_cinema, R.drawable.ic_film,
-            true, 78, 8, 0, 85, true, true),
+            true, 78, 8, SafetyPolicy.HW_MIN, SafetyPolicy.EXTRA_MAX, true, true),
     MAX("max", R.string.preset_max, R.drawable.ic_flame,
-            true, 92, 0, 0, 100, true, false);
+            true, 92, 0, SafetyPolicy.HW_MIN, SafetyPolicy.EXTRA_MAX, true, false);
 
     public final String id;
     public final int labelRes;

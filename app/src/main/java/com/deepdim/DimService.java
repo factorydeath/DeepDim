@@ -22,8 +22,6 @@ import android.widget.Toast;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /** Ядро: состояние, слои, расписание, уведомление, мониторинг приложений. */
 public final class DimService extends Service {
@@ -70,7 +68,6 @@ public final class DimService extends Service {
     private OverlayController overlay;
     private BrightnessEngine engine;
     private ForegroundMonitor monitor;
-    private ExecutorService worker;
     private BroadcastReceiver screenReceiver;
 
     private boolean screenOn = true;
@@ -86,9 +83,11 @@ public final class DimService extends Service {
         @Override
         public void run() {
             final DimState snapshot = state.copy();
-            worker.execute(() -> {
+            final boolean cleanShots = prefs.cleanScreenshots();
+            engine.execute(() -> {
                 try {
-                    engine().applyAll(appliedState(snapshot));
+                    engine.applyAll(LayerPlan.applied(snapshot, cleanShots,
+                            RootShell.usable(DimService.this)));
                 } catch (Throwable t) {
                     Log.e(TAG, "applyAll failed", t);
                 }
@@ -200,11 +199,7 @@ public final class DimService extends Service {
         super.onCreate();
         sInstance = this;
         prefs = Prefs.get(this);
-        worker = Executors.newSingleThreadExecutor(r -> {
-            Thread t = new Thread(r, "deepdim-worker");
-            t.setDaemon(true);
-            return t;
-        });
+        engine = BrightnessEngine.get(this);
         overlay = new OverlayController(this, false);
         App.createChannel(this);
         copyPrefsToState();
@@ -294,7 +289,10 @@ public final class DimService extends Service {
 
         if (prefs.scheduleEnabled()) ScheduleController.scheduleNext(this);
         if (prefs.sleepUntil() > 0L) scheduleSleepCheck();
-        return START_NOT_STICKY;
+        // START_STICKY: после убийства процесса система поднимет сервис снова, и он
+        // либо вернёт затемнение, либо (если оно выключено) просто остановится.
+        // Системные слои к этому моменту уже откатил App.onCreate().
+        return START_STICKY;
     }
 
     @Override
@@ -337,14 +335,9 @@ public final class DimService extends Service {
         final boolean wasEnabled = state.enabled;
         state.enabled = false;
         if (wasEnabled) prefs.setEnabled(false);
-        if (worker != null) {
-            worker.execute(() -> {
-                try {
-                    engine().applyAll(state.copy());
-                } catch (Throwable ignored) {
-                }
-                worker.shutdown();
-            });
+        if (engine != null) {
+            final BrightnessEngine e = engine;
+            e.execute(e::restoreAll);
         }
         super.onDestroy();
     }
@@ -731,37 +724,10 @@ public final class DimService extends Service {
                 || Settings.canDrawOverlays(this);
     }
 
-    /**
-     * В режиме чистых скриншотов вуаль не рисуется вообще. Чтобы затемнение
-     * оставалось видимым, глубина раскладывается на системные слои, которые
-     * не попадают в скриншот. С root используется Extra Dim, без root —
-     * аппаратная яркость. Одновременно оба слоя не включаются, иначе экран
-     * затемняется дважды и уходит почти в чёрный.
-     */
-    private DimState appliedState(DimState snapshot) {
-        if (!snapshot.enabled || !prefs.cleanScreenshots()) return snapshot;
-        int level = snapshot.effectiveDim();
-        if (RootShell.isAvailable()) {
-            snapshot.extraEnabled = true;
-            snapshot.extra = level;
-            snapshot.hwEnabled = false;
-        } else {
-            snapshot.extraEnabled = false;
-            snapshot.hwEnabled = true;
-            snapshot.hw = Math.max(0, 100 - level);
-        }
-        return snapshot;
-    }
-
     private void scheduleApply(long delayMs) {
-        if (worker == null) return;
+        if (engine == null) return;
         main.removeCallbacks(scheduleApplyRunnable);
         main.postDelayed(scheduleApplyRunnable, Math.max(0, delayMs));
-    }
-
-    private BrightnessEngine engine() {
-        if (engine == null) engine = new BrightnessEngine(this, prefs);
-        return engine;
     }
 
     private void ensureForeground() {

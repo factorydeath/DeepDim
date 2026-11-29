@@ -235,5 +235,6 @@
     <string name="rule_boost_fmt">Extra dimming · +%1$d%%</string>
     <string name="rule_warm_fmt">Extra warmth · +%1$d%%</string>
     <string name="settings_open_failed">Could not open settings</string>
+    <string name="diag_secure_no_root">secure settings are unavailable without root</string>
     <string name="overlay_failed">Could not show the veil</string>
 </resources>
