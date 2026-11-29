@@ -444,15 +444,7 @@ public final class SettingsActivity extends Activity {
     }
 
     private boolean hasUsageAccess() {
-        try {
-            AppOpsManager ops = getSystemService(AppOpsManager.class);
-            if (ops == null) return false;
-            int mode = ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,
-                    Process.myUid(), getPackageName());
-            return mode == AppOpsManager.MODE_ALLOWED;
-        } catch (Throwable t) {
-            return false;
-        }
+        return ForegroundMonitor.usageAccessGranted(this);
     }
 
     private void refreshUsageUi() {

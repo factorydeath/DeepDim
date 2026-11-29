@@ -27,8 +27,8 @@
     <string name="layer_extra">System Extra Dim</string>
     <string name="layer_extra_hint">Android color matrix on top of everything. Works even where overlays are hidden.</string>
     <string name="layer_extra_root_hint">Root required: direct changes to protected Android settings.</string>
-    <string name="layer_warm">Warm filter</string>
-    <string name="layer_warm_hint">Removes the blue spectrum — gentler on the eyes at night.</string>
+    <string name="layer_warm">Warm tint</string>
+    <string name="layer_warm_hint">Tints the veil amber. It is a tint, not a blue-light filter: it does not remove the spectrum.</string>
     <string name="layer_veil">Veil</string>
     <string name="layer_veil_hint">Full-screen black layer. The main source of deep dimming.</string>
 
@@ -64,7 +64,7 @@
     <string name="diagnostics_hint">Check su, SELinux, backlight and settings</string>
     <string name="settings">Settings</string>
     <string name="settings_hint">Autostart, protection, volume control</string>
-    <string name="safety_note">If the screen gets too dark — hold the floating button at the edge or turn it off from the notification.</string>
+    <string name="safety_note">If the screen gets too dark — hold the floating button at the edge (always shown in deep mode), press volume down three times with the Accessibility service on, or simply don\'t confirm deep dimming: it rolls back by itself after 10 seconds.</string>
     <string name="version_fmt">DeepDim %1$s · Android %2$s</string>
 
     <string name="settings_title">Settings</string>
@@ -73,7 +73,7 @@
     <string name="root_ok">Root available</string>
     <string name="root_no">Root not found</string>
     <string name="root_ok_desc">su responds; the app can control backlight and system Extra Dim directly.</string>
-    <string name="root_no_desc">Without root the veil and warm filter work. Hardware brightness is available only via WRITE_SETTINGS.</string>
+    <string name="root_no_desc">Without root the veil and the tint work. Hardware brightness is available only via WRITE_SETTINGS.</string>
     <string name="btn_check_root">Check root</string>
     <string name="btn_grant">Grant permissions</string>
     <string name="btn_diag">Diagnostics</string>
@@ -144,7 +144,7 @@
     <string name="notif_minus">−10%%</string>
     <string name="notif_plus">+10%%</string>
     <string name="notif_off">Turn off</string>
-    <string name="toast_too_dark">Very dark. Hold the floating button to reset.</string>
+    <string name="toast_too_dark">Very dark. Hold the floating button to turn off; with the Accessibility service, press volume down three times.</string>
     <string name="toast_overlay_needed">Allow Display over other apps</string>
     <string name="toast_no_root">Root not found</string>
     <string name="toast_dim_off">Dimming off</string>
@@ -237,4 +237,9 @@
     <string name="settings_open_failed">Could not open settings</string>
     <string name="diag_secure_no_root">secure settings are unavailable without root</string>
     <string name="overlay_failed">Could not show the veil</string>
+    <string name="confirm_deep">Very dark. Tap to keep · %1$d</string>
+    <string name="toast_deep_reverted">Deep dimming cancelled: no confirmation</string>
+    <string name="toast_emergency_off">Emergency off: dimming removed</string>
+    <string name="handle_desc">DeepDim reset button: tap to open, hold to turn off</string>
+    <string name="veil_capped">The veil is limited to %1$d%%: on Android 12+ a denser window blocks touches. Go deeper with Extra Dim, brightness or the Accessibility service.</string>
 </resources>

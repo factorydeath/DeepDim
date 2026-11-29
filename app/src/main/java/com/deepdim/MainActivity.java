@@ -515,8 +515,18 @@ public final class MainActivity extends Activity {
             statusText.setText(canDimNow() ? R.string.status_inactive : R.string.status_no_overlay);
         }
 
-        boolean tooDark = state.enabled && state.effectiveDim() >= 88;
-        warningText.setVisibility(tooDark ? View.VISIBLE : View.GONE);
+        // Честно показываем, что обычный overlay на Android 12+ не глубже ~80%.
+        float cap = OverlayController.veilCap(this, VolumeKeyService.overlayConnected());
+        int shownVeil = SafetyPolicy.shownVeilPercent(state.effectiveDim(), cap);
+        boolean capped = state.enabled && !prefs.cleanScreenshots()
+                && shownVeil < state.effectiveDim();
+        boolean tooDark = state.enabled && state.effectiveDim() >= 80;
+        if (capped) {
+            warningText.setText(getString(R.string.veil_capped, shownVeil));
+        } else {
+            warningText.setText(R.string.safety_note);
+        }
+        warningText.setVisibility(capped || tooDark ? View.VISIBLE : View.GONE);
 
         hwRow.toggle.setChecked(state.hwEnabled);
         hwRow.slider.setProgress(state.hw);

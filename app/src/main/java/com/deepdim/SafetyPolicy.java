@@ -68,6 +68,23 @@ public final class SafetyPolicy {
         return Math.max(0f, Math.min(alpha, cap));
     }
 
+    /** Доля тонировки в вуали (0..0.3) — как и раньше, не больше 30% непрозрачности. */
+    public static float warmAlpha(int warmPercent) {
+        return 0.30f * clamp(warmPercent, 0, 100) / 100f;
+    }
+
+    /**
+     * Прозрачность окна для вуали глубиной {@code dimPercent} с тонировкой
+     * {@code warmPercent}: тот же итог, что чёрный слой и тонировка поверх него,
+     * но одним окном, ограниченным {@code cap}.
+     */
+    public static float veilWindowAlpha(int dimPercent, int warmPercent, float cap) {
+        float d = clamp(dimPercent, 0, 100) / 100f;
+        float w = warmAlpha(warmPercent);
+        float combined = 1f - (1f - d) * (1f - w);
+        return Math.max(0f, Math.min(combined, cap));
+    }
+
     /** Предел окна с небольшим запасом на округление float в системе. */
     public static float untrustedCap(float maxObscuringOpacity) {
         float max = maxObscuringOpacity > 0f ? maxObscuringOpacity : DEFAULT_MAX_OBSCURING_OPACITY;
