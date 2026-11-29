@@ -1,6 +1,8 @@
 package com.deepdim;
 
+import android.app.AlarmManager;
 import android.app.Notification;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.BroadcastReceiver;
@@ -9,6 +11,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
+import android.graphics.drawable.Icon;
 import android.os.Binder;
 import android.os.Build;
 import android.os.Handler;
@@ -19,6 +22,7 @@ import android.service.quicksettings.TileService;
 import android.util.Log;
 import android.widget.Toast;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -37,6 +41,7 @@ public final class DimService extends Service {
     public static final String ACTION_SCHEDULE = "com.deepdim.action.SCHEDULE";
     public static final String ACTION_RESTORE = "com.deepdim.action.RESTORE";
     public static final String ACTION_SLEEP = "com.deepdim.action.SLEEP";
+    private static final String ACTION_SLEEP_DONE = "com.deepdim.action.SLEEP_DONE";
     private static final String ACTION_KEEP = "com.deepdim.action.KEEP";
     public static final String EXTRA_PRESET = "preset";
     public static final String EXTRA_DELTA = "delta";
@@ -46,6 +51,10 @@ public final class DimService extends Service {
     private static final int REQ_DISABLE = 11;
     private static final int REQ_MINUS = 12;
     private static final int REQ_PLUS = 13;
+    private static final int REQ_SLEEP = 14;
+
+    /** Задержка обновления уведомления, плитки и виджетов: NotificationManager режет частоту. */
+    private static final long SYSTEM_UI_DEBOUNCE_MS = 400L;
 
     public interface Listener {
         void onStateChanged(DimState state);
@@ -72,15 +81,13 @@ public final class DimService extends Service {
 
     private boolean screenOn = true;
     private boolean foregroundStarted;
-    private boolean scheduleTickRunning;
     private boolean evaluatingSchedule;
     private boolean stopping;
     private boolean warnedTooDark;
+    private boolean started;
     private int confirmLeft;
     private boolean deepConfirmed;
     private DimState lastSafeState;
-    private int clients;
-    private boolean started;
 
     private final Runnable scheduleApplyRunnable = new Runnable() {
         @Override
@@ -101,41 +108,29 @@ public final class DimService extends Service {
         }
     };
 
-    private final Runnable scheduleTick = new Runnable() {
-        @Override
-        public void run() {
-            if (!prefs.scheduleEnabled() || stopping) {
-                scheduleTickRunning = false;
-                return;
-            }
-            evaluateSchedule();
-            main.postDelayed(this, 30000);
-        }
+    /** Уведомление, плитка и виджеты обновляются с задержкой, а не на каждый тик регулятора. */
+    private final Runnable systemUiRunnable = () -> {
+        updateNotification();
+        updateTile();
+        WidgetHelper.refreshAll(this);
     };
 
-    private final Runnable notificationRunnable = this::updateNotification;
-
-    private final Runnable sleepRunnable = new Runnable() {
+    /**
+     * Только обновляет обратный отсчёт в уведомлении. Само срабатывание таймера
+     * сна — через AlarmManager (ACTION_SLEEP_DONE): в глубоком сне Handler стоит.
+     */
+    private final Runnable sleepUiRunnable = new Runnable() {
         @Override
         public void run() {
             long until = prefs.sleepUntil();
             if (until <= 0L) return;
             long now = System.currentTimeMillis();
-            if (until > now) {
-                if (foregroundStarted) updateNotification();
-                main.postDelayed(this, Math.min(60000L, Math.max(1000L, until - now + 120L)));
+            if (until <= now) {
+                finishSleepTimer();
                 return;
             }
-            prefs.setSleepUntil(0L);
-            prefs.setSleepMinutes(0);
-            if (state.enabled) {
-                setEnabled(false);
-                toast(getString(R.string.sleep_done));
-            } else {
-                stopForegroundNow();
-                maybeStopIfIdle();
-            }
-            render();
+            updateNotification();
+            main.postDelayed(this, Math.min(60000L, Math.max(1000L, until - now + 120L)));
         }
     };
 
@@ -176,18 +171,22 @@ public final class DimService extends Service {
         launch(context, intent, false);
     }
 
-    private static void launch(Context context, Intent intent, boolean foreground) {
+    /** @return false, если система не дала запустить сервис (например, FGS из фона). */
+    static boolean launch(Context context, Intent intent, boolean foreground) {
         try {
-            if (foreground && Build.VERSION.SDK_INT >= 26) {
+            if (foreground) {
                 context.startForegroundService(intent);
             } else {
                 context.startService(intent);
             }
+            return true;
         } catch (Throwable t) {
             Log.w(TAG, "launch failed", t);
             try {
                 context.startService(intent);
+                return true;
             } catch (Throwable ignored) {
+                return false;
             }
         }
     }
@@ -211,8 +210,7 @@ public final class DimService extends Service {
         if (state.enabled && sleepUntil > 0L && sleepUntil <= System.currentTimeMillis()) {
             state.enabled = false;
             prefs.setEnabled(false);
-            prefs.setSleepUntil(0L);
-            prefs.setSleepMinutes(0);
+            clearSleepTimer();
         }
 
         if (state.enabled) {
@@ -221,7 +219,7 @@ public final class DimService extends Service {
                 prefs.setEnabled(false);
             } else {
                 ensureForeground();
-                scheduleSleepCheck();
+                scheduleSleepUi();
                 main.post(() -> {
                     syncOverlay();
                     startMonitorIfNeeded();
@@ -232,10 +230,7 @@ public final class DimService extends Service {
         }
 
         registerScreenReceiver();
-        if (prefs.scheduleEnabled()) {
-            startScheduleTick();
-            main.post(this::evaluateSchedule);
-        }
+        if (prefs.scheduleEnabled()) main.post(this::evaluateSchedule);
         Log.i(TAG, "service created, enabled=" + state.enabled);
     }
 
@@ -251,9 +246,6 @@ public final class DimService extends Service {
         ensureForeground();
 
         switch (action) {
-            case ACTION_START:
-                applyCurrentState();
-                break;
             case ACTION_ENABLE:
                 setEnabled(true);
                 break;
@@ -279,15 +271,21 @@ public final class DimService extends Service {
             case ACTION_SLEEP:
                 setSleepTimer(intent != null ? intent.getIntExtra(EXTRA_MINUTES, 0) : 0);
                 break;
+            case ACTION_SLEEP_DONE:
+                if (prefs.sleepUntil() > 0L
+                        && prefs.sleepUntil() <= System.currentTimeMillis() + 1500L) {
+                    finishSleepTimer();
+                }
+                break;
             case ACTION_KEEP:
                 break;
+            case ACTION_START:
             default:
                 applyCurrentState();
                 break;
         }
 
         if (prefs.scheduleEnabled()) ScheduleController.scheduleNext(this);
-        if (prefs.sleepUntil() > 0L) scheduleSleepCheck();
         // Ничего не затемняем — не висим в foreground с уведомлением «активно»
         // (кнопки ± виджета при выключенном затемнении, пресет без разрешения).
         if (!state.enabled) {
@@ -302,13 +300,13 @@ public final class DimService extends Service {
 
     @Override
     public IBinder onBind(Intent intent) {
-        clients++;
         return binder;
     }
 
     @Override
     public boolean onUnbind(Intent intent) {
-        clients = Math.max(0, clients - 1);
+        // Активное затемнение не должно зависеть от того, открыт ли экран
+        // приложения: закрепляем сервис как запущенный.
         if (state.enabled) ensureStarted();
         else maybeStopIfIdle();
         return false;
@@ -341,10 +339,13 @@ public final class DimService extends Service {
             a11y.setHandleWanted(false);
             a11y.hideConfirm();
         }
+        cancelSleepAlarm();
 
-        final boolean wasEnabled = state.enabled;
         state.enabled = false;
-        if (wasEnabled) prefs.setEnabled(false);
+        prefs.setEnabled(false);
+        // Ночь, прерванная уничтожением сервиса, не должна блокировать
+        // расписание до конца окна.
+        prefs.setScheduleActive(false);
         if (engine != null) {
             final BrightnessEngine e = engine;
             e.execute(e::restoreAll);
@@ -354,6 +355,7 @@ public final class DimService extends Service {
 
     // -------------------------------------------------------------- public
 
+    /** Снимок состояния. Только с главного потока. */
     public DimState getState() {
         return state.copy();
     }
@@ -373,7 +375,8 @@ public final class DimService extends Service {
                 return;
             }
             if (!canDim()) {
-                toast(getString(R.string.toast_overlay_needed));
+                toast(getString(prefs.cleanScreenshots()
+                        ? R.string.clean_shots_need_access : R.string.toast_overlay_needed));
                 prefs.setEnabled(false);
                 state.enabled = false;
                 stopForegroundNow();
@@ -383,20 +386,22 @@ public final class DimService extends Service {
             }
             long sleepUntil = prefs.sleepUntil();
             if (sleepUntil > 0L && sleepUntil <= System.currentTimeMillis()) {
-                prefs.setSleepUntil(0L);
-                prefs.setSleepMinutes(0);
+                clearSleepTimer();
             }
             state.enabled = true;
-            if (prefs.scheduleEnabled() && ScheduleController.inWindow(prefs, System.currentTimeMillis())) {
-                long end = ScheduleController.currentWindowEndMillis(prefs, System.currentTimeMillis());
+            long now = System.currentTimeMillis();
+            if (prefs.scheduleEnabled() && !prefs.scheduleActive()
+                    && ScheduleController.inWindow(prefs, now)) {
+                // Ручное включение внутри окна откладывает ночной профиль до конца
+                // окна — главный экран показывает это явно.
+                long end = ScheduleController.currentWindowEndMillis(prefs, now);
                 if (end > 0) prefs.setScheduleSnoozeUntil(end);
             }
             ensureForeground();
             ensureStarted();
-            scheduleSleepCheck();
+            scheduleSleepUi();
             syncOverlay();
             startMonitorIfNeeded();
-            startScheduleTick();
             scheduleApply(60);
             persistAll();
             render();
@@ -404,10 +409,9 @@ public final class DimService extends Service {
             boolean was = state.enabled;
             state.enabled = false;
             state.appBoost = 0;
+            state.appWarm = 0;
             state.activePackage = "";
-            prefs.setSleepUntil(0L);
-            prefs.setSleepMinutes(0);
-            main.removeCallbacks(sleepRunnable);
+            clearSleepTimer();
             if (prefs.scheduleActive()) {
                 prefs.setScheduleActive(false);
                 long end = ScheduleController.currentWindowEndMillis(prefs, System.currentTimeMillis());
@@ -425,7 +429,7 @@ public final class DimService extends Service {
     }
 
     public void setDim(int value) {
-        int clamped = clamp(value, 0, 95);
+        int clamped = clamp(value, 0, SafetyPolicy.VEIL_MAX);
         if (clamped == state.dim) return;
         state.dim = clamped;
         prefs.setDim(clamped);
@@ -467,7 +471,7 @@ public final class DimService extends Service {
     }
 
     public void setHw(int value) {
-        int clamped = clamp(value, 0, 100);
+        int clamped = SafetyPolicy.clampHw(value);
         if (state.hw == clamped) return;
         state.hw = clamped;
         prefs.setHw(clamped);
@@ -485,7 +489,7 @@ public final class DimService extends Service {
     }
 
     public void setExtra(int value) {
-        int clamped = clamp(value, 0, 100);
+        int clamped = SafetyPolicy.clampExtra(value);
         if (state.extra == clamped) return;
         state.extra = clamped;
         prefs.setExtra(clamped);
@@ -502,31 +506,26 @@ public final class DimService extends Service {
             return;
         }
         if (!canDim()) {
-            toast(getString(R.string.toast_overlay_needed));
+            toast(getString(prefs.cleanScreenshots()
+                    ? R.string.clean_shots_need_access : R.string.toast_overlay_needed));
             return;
         }
         state.dim = preset.dim;
         state.warmth = preset.warmth;
         state.warmEnabled = preset.warmEnabled;
         state.hwEnabled = preset.hwEnabled;
-        state.hw = preset.hw;
+        state.hw = SafetyPolicy.clampHw(preset.hw);
         state.extraEnabled = preset.extraEnabled();
-        state.extra = preset.extra;
+        state.extra = SafetyPolicy.clampExtra(preset.extra);
         prefs.setLastPreset(preset.id);
-        prefs.setDim(state.dim);
-        prefs.setWarmth(state.warmth);
-        prefs.setWarmEnabled(state.warmEnabled);
-        prefs.setHwEnabled(state.hwEnabled);
-        prefs.setHw(state.hw);
-        prefs.setExtraEnabled(state.extraEnabled);
-        prefs.setExtra(state.extra);
-        if (preset.dim >= 90) toast(getString(R.string.toast_too_dark));
+        if (preset.dim >= 88) toast(getString(R.string.toast_too_dark));
         if (state.enabled) {
             syncOverlay();
             scheduleApply(60);
             persistAll();
             render();
         } else {
+            persistAll();
             setEnabled(true);
         }
     }
@@ -550,29 +549,67 @@ public final class DimService extends Service {
         long until = System.currentTimeMillis() + minutes * 60000L;
         prefs.setSleepUntil(until);
         prefs.setSleepMinutes(minutes);
-        scheduleSleepCheck();
+        scheduleSleepAlarm(until);
+        scheduleSleepUi();
         toast(getString(R.string.sleep_set, minutes));
         render();
     }
 
     public void cancelSleepTimer() {
-        prefs.setSleepUntil(0L);
-        prefs.setSleepMinutes(0);
-        main.removeCallbacks(sleepRunnable);
+        clearSleepTimer();
         toast(getString(R.string.sleep_cancelled));
         render();
     }
 
-    private void scheduleSleepCheck() {
-        main.removeCallbacks(sleepRunnable);
-        long until = prefs.sleepUntil();
-        if (until <= 0L) return;
-        long delay = until - System.currentTimeMillis();
-        if (delay <= 0L) {
-            main.post(sleepRunnable);
+    private void clearSleepTimer() {
+        prefs.setSleepUntil(0L);
+        prefs.setSleepMinutes(0);
+        main.removeCallbacks(sleepUiRunnable);
+        cancelSleepAlarm();
+    }
+
+    private void finishSleepTimer() {
+        clearSleepTimer();
+        if (state.enabled) {
+            setEnabled(false);
+            toast(getString(R.string.sleep_done));
         } else {
-            main.postDelayed(sleepRunnable, Math.min(60000L, delay + 120L));
+            stopForegroundNow();
+            maybeStopIfIdle();
         }
+        render();
+    }
+
+    private void scheduleSleepUi() {
+        main.removeCallbacks(sleepUiRunnable);
+        if (prefs.sleepUntil() > 0L) main.post(sleepUiRunnable);
+    }
+
+    private PendingIntent sleepPendingIntent() {
+        return PendingIntent.getService(this, REQ_SLEEP,
+                new Intent(this, DimService.class).setAction(ACTION_SLEEP_DONE),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** Будильник срабатывает и в глубоком сне, в отличие от Handler.postDelayed. */
+    private void scheduleSleepAlarm(long at) {
+        AlarmManager am = getSystemService(AlarmManager.class);
+        if (am == null) return;
+        PendingIntent pi = sleepPendingIntent();
+        try {
+            if (ScheduleController.exactAlarmsAllowed(this)) {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+            } else {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "sleep alarm failed", t);
+        }
+    }
+
+    private void cancelSleepAlarm() {
+        AlarmManager am = getSystemService(AlarmManager.class);
+        if (am != null) am.cancel(sleepPendingIntent());
     }
 
     public void setShowHandle(boolean show) {
@@ -596,11 +633,7 @@ public final class DimService extends Service {
     public void onScheduleChanged() {
         ScheduleController.scheduleNext(this);
         evaluateSchedule();
-        if (!prefs.scheduleEnabled()) {
-            stopScheduleTick();
-        } else {
-            startScheduleTick();
-        }
+        if (!state.enabled) maybeStopIfIdle();
     }
 
     public void restoreNow() {
@@ -633,7 +666,6 @@ public final class DimService extends Service {
             ensureForeground();
             syncOverlay();
             startMonitorIfNeeded();
-            startScheduleTick();
             scheduleApply(0);
             render();
         } else {
@@ -786,9 +818,11 @@ public final class DimService extends Service {
         render();
     }
 
+    // ------------------------------------------------------------ app rules
+
     private void startMonitorIfNeeded() {
         Map<String, AppRule> rules = prefs.rules();
-        if (rules.isEmpty()) {
+        if (rules.isEmpty() || !state.enabled) {
             if (monitor != null) monitor.stop();
             return;
         }
@@ -805,14 +839,18 @@ public final class DimService extends Service {
     private void onForegroundApp(String pkg) {
         AppRule rule = prefs.rules().get(pkg);
         state.activePackage = pkg == null ? "" : pkg;
-        state.appBoost = rule == null ? 0 : clamp(rule.boost, 0, 60);
+        state.appBoost = rule == null ? 0 : clamp(rule.boost, 0, AppRule.MAX);
+        state.appWarm = rule == null ? 0 : clamp(rule.warm, 0, AppRule.MAX);
         syncOverlay();
         if (prefs.cleanScreenshots()) scheduleApply(80);
         render();
     }
 
     private boolean canDim() {
-        if (prefs.cleanScreenshots()) return true;
+        if (prefs.cleanScreenshots()) {
+            // Без вуали затемнять можно только системными слоями.
+            return prefs.rootState() == Prefs.ROOT_YES || Settings.System.canWrite(this);
+        }
         return VolumeKeyService.overlayConnected()
                 || (overlay != null && overlay.canDraw())
                 || Settings.canDrawOverlays(this);
@@ -823,6 +861,8 @@ public final class DimService extends Service {
         main.removeCallbacks(scheduleApplyRunnable);
         main.postDelayed(scheduleApplyRunnable, Math.max(0, delayMs));
     }
+
+    // ---------------------------------------------------------- foreground
 
     private void ensureForeground() {
         if (foregroundStarted) return;
@@ -863,7 +903,6 @@ public final class DimService extends Service {
         } catch (Throwable ignored) {
         }
         foregroundStarted = false;
-        main.removeCallbacks(notificationRunnable);
     }
 
     private Notification buildNotification() {
@@ -882,17 +921,10 @@ public final class DimService extends Service {
                 new Intent(this, DimService.class).setAction(ACTION_DISABLE),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        String text;
-        if (state.extraEnabled) {
-            text = getString(R.string.notif_text, state.effectiveDim(), state.extra, state.hw);
-        } else {
-            text = getString(R.string.notif_text_rootless, state.effectiveDim(), state.hw);
-        }
-
         Notification.Builder b = new Notification.Builder(this, App.CHANNEL_DIM)
                 .setSmallIcon(R.drawable.ic_moon)
                 .setContentTitle(getString(R.string.notif_title))
-                .setContentText(text)
+                .setContentText(notificationText())
                 .setContentIntent(open)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -900,9 +932,9 @@ public final class DimService extends Service {
                 .setColor(0xFFFFB454)
                 .setCategory(Notification.CATEGORY_SERVICE)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
-                .addAction(0, getString(R.string.notif_minus), minus)
-                .addAction(0, getString(R.string.notif_plus), plus)
-                .addAction(0, getString(R.string.notif_off), off);
+                .addAction(action(R.string.notif_minus, minus))
+                .addAction(action(R.string.notif_plus, plus))
+                .addAction(action(R.string.notif_off, off));
         long sleepUntil = prefs.sleepUntil();
         if (sleepUntil > System.currentTimeMillis()) {
             long minutes = Math.max(1L,
@@ -915,11 +947,36 @@ public final class DimService extends Service {
         return b.build();
     }
 
+    private Notification.Action action(int title, PendingIntent intent) {
+        return new Notification.Action.Builder((Icon) null, getString(title), intent).build();
+    }
+
+    /** Только реально работающие слои: что показано, то и применено. */
+    private String notificationText() {
+        boolean root = prefs.rootState() == Prefs.ROOT_YES
+                && !Boolean.FALSE.equals(RootShell.cached());
+        boolean clean = prefs.cleanScreenshots();
+        DimState plan = LayerPlan.applied(state.copy(), clean, root);
+        List<String> parts = new ArrayList<>();
+        if (!clean) {
+            float cap = OverlayController.veilCap(this, VolumeKeyService.overlayConnected());
+            parts.add(getString(R.string.notif_part_veil,
+                    SafetyPolicy.shownVeilPercent(plan.effectiveDim(), cap)));
+        }
+        if (plan.extraEnabled && root && plan.extra > 0) {
+            parts.add(getString(R.string.notif_part_extra, SafetyPolicy.clampExtra(plan.extra)));
+        }
+        if (plan.hwEnabled && (root || Settings.System.canWrite(this))) {
+            parts.add(getString(R.string.notif_part_hw, SafetyPolicy.clampHw(plan.hw)));
+        }
+        if (parts.isEmpty()) return getString(R.string.notif_no_layers);
+        return String.join(" · ", parts);
+    }
+
     private void updateNotification() {
         if (!foregroundStarted) return;
         try {
-            android.app.NotificationManager nm =
-                    (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null) nm.notify(NOTIFICATION_ID, buildNotification());
         } catch (Throwable ignored) {
         }
@@ -935,11 +992,10 @@ public final class DimService extends Service {
                 Log.w(TAG, "listener failed", t);
             }
         }
-        main.removeCallbacks(notificationRunnable);
-        main.postDelayed(notificationRunnable, 180);
-        if (foregroundStarted) updateNotification();
-        updateTile();
-        WidgetHelper.refreshAll(this);
+        // Уведомление, плитка и виджеты (IPC) — с debounce: при движении регулятора
+        // обновится один раз с итоговым значением, а не застрянет на старом.
+        main.removeCallbacks(systemUiRunnable);
+        main.postDelayed(systemUiRunnable, SYSTEM_UI_DEBOUNCE_MS);
     }
 
     private void updateTile() {
@@ -950,12 +1006,16 @@ public final class DimService extends Service {
         }
     }
 
+    /**
+     * Останавливает сервис, если затемнение выключено. Пока к нему привязана
+     * activity, Android сам держит его живым (started + bound) — счётчик клиентов
+     * не нужен.
+     */
     private void maybeStopIfIdle() {
-        if (stopping) return;
-        if (!state.enabled && clients == 0) {
-            Log.i(TAG, "stopping idle service");
-            stopSelf();
-        }
+        if (stopping || state.enabled) return;
+        Log.i(TAG, "stopping idle service");
+        started = false;
+        stopSelf();
     }
 
     private void registerScreenReceiver() {
@@ -969,6 +1029,7 @@ public final class DimService extends Service {
                     if (monitor != null) monitor.stop();
                 } else if (Intent.ACTION_SCREEN_ON.equals(action)) {
                     screenOn = true;
+                    if (prefs.scheduleEnabled()) evaluateSchedule();
                     if (state.enabled) {
                         syncOverlay();
                         startMonitorIfNeeded();
@@ -987,17 +1048,13 @@ public final class DimService extends Service {
         }
     }
 
-    private void startScheduleTick() {
-        if (scheduleTickRunning || !prefs.scheduleEnabled()) return;
-        scheduleTickRunning = true;
-        main.postDelayed(scheduleTick, 30000);
-    }
+    // ------------------------------------------------------------ schedule
 
-    private void stopScheduleTick() {
-        scheduleTickRunning = false;
-        main.removeCallbacks(scheduleTick);
-    }
-
+    /**
+     * Проверяет ночное окно. Вызывается будильником на границах окна, при
+     * старте сервиса, при включении экрана и при изменении расписания —
+     * без постоянного тика.
+     */
     private void evaluateSchedule() {
         if (evaluatingSchedule || stopping) return;
         evaluatingSchedule = true;
@@ -1012,8 +1069,7 @@ public final class DimService extends Service {
             boolean inWindow = ScheduleController.inWindow(prefs, now)
                     && now >= prefs.scheduleSnoozeUntil();
 
-            if (inWindow && !prefs.scheduleActive()) {
-                if (!canDim()) return;
+            if (inWindow && !prefs.scheduleActive() && canDim()) {
                 prefs.savePreSchedule(state.enabled, state.dim, state.warmth, state.warmEnabled,
                         state.hwEnabled, state.hw, state.extraEnabled, state.extra);
                 prefs.setScheduleActive(true);
@@ -1021,11 +1077,13 @@ public final class DimService extends Service {
                 state.dim = prefs.scheduleDim();
                 state.warmth = prefs.scheduleWarm();
                 state.warmEnabled = state.warmth > 0;
-                state.hwEnabled = true;
+                state.hwEnabled = prefs.scheduleHwEnabled();
                 state.hw = prefs.scheduleHw();
-                state.extraEnabled = true;
+                state.extraEnabled = prefs.scheduleExtraEnabled();
                 state.extra = prefs.scheduleExtra();
+                prefs.setLastPreset("");
                 ensureForeground();
+                ensureStarted();
                 syncOverlay();
                 startMonitorIfNeeded();
                 scheduleApply(80);
@@ -1036,8 +1094,10 @@ public final class DimService extends Service {
                 restorePreSchedule();
                 Log.i(TAG, "schedule: night off");
             }
-            ScheduleController.scheduleNext(this);
         } finally {
+            // Следующий будильник ставится всегда — даже если сейчас затемнять
+            // нечем (нет разрешения): иначе расписание умирает.
+            if (prefs.scheduleEnabled()) ScheduleController.scheduleNext(this);
             evaluatingSchedule = false;
         }
     }

@@ -41,7 +41,7 @@ public final class Prefs {
     public void setEnabled(boolean v) { sp.edit().putBoolean("enabled", v).apply(); }
 
     public int dim() { return sp.getInt("dim", 50); }
-    public void setDim(int v) { sp.edit().putInt("dim", clamp(v, 0, 95)).apply(); }
+    public void setDim(int v) { sp.edit().putInt("dim", clamp(v, 0, SafetyPolicy.VEIL_MAX)).apply(); }
 
     public int warmth() { return sp.getInt("warmth", 0); }
     public void setWarmth(int v) { sp.edit().putInt("warmth", clamp(v, 0, 100)).apply(); }
@@ -122,10 +122,19 @@ public final class Prefs {
     public int scheduleEnd() { return sp.getInt("schedule_end", 7 * 60); }
     public void setScheduleEnd(int v) { sp.edit().putInt("schedule_end", clamp(v, 0, 1439)).apply(); }
 
-    public int scheduleDim() { return sp.getInt("schedule_dim", 65); }
-    public int scheduleWarm() { return sp.getInt("schedule_warm", 25); }
+    // Ночной профиль: что включает расписание. Настраивается в «Настройках».
+    public int scheduleDim() { return clamp(sp.getInt("schedule_dim", 65), 0, SafetyPolicy.VEIL_MAX); }
+    public void setScheduleDim(int v) { sp.edit().putInt("schedule_dim", clamp(v, 0, SafetyPolicy.VEIL_MAX)).apply(); }
+    public int scheduleWarm() { return clamp(sp.getInt("schedule_warm", 25), 0, 100); }
+    public void setScheduleWarm(int v) { sp.edit().putInt("schedule_warm", clamp(v, 0, 100)).apply(); }
+    public boolean scheduleHwEnabled() { return sp.getBoolean("schedule_hw_enabled", true); }
+    public void setScheduleHwEnabled(boolean v) { sp.edit().putBoolean("schedule_hw_enabled", v).apply(); }
     public int scheduleHw() { return SafetyPolicy.clampHw(sp.getInt("schedule_hw", 6)); }
+    public void setScheduleHw(int v) { sp.edit().putInt("schedule_hw", SafetyPolicy.clampHw(v)).apply(); }
+    public boolean scheduleExtraEnabled() { return sp.getBoolean("schedule_extra_enabled", true); }
+    public void setScheduleExtraEnabled(boolean v) { sp.edit().putBoolean("schedule_extra_enabled", v).apply(); }
     public int scheduleExtra() { return SafetyPolicy.clampExtra(sp.getInt("schedule_extra", 70)); }
+    public void setScheduleExtra(int v) { sp.edit().putInt("schedule_extra", SafetyPolicy.clampExtra(v)).apply(); }
 
     public boolean scheduleActive() { return sp.getBoolean("schedule_active", false); }
     public void setScheduleActive(boolean v) { sp.edit().putBoolean("schedule_active", v).apply(); }
@@ -225,8 +234,8 @@ public final class Prefs {
         try {
             for (AppRule r : all.values()) {
                 JSONObject o = new JSONObject();
-                o.put("boost", clamp(r.boost, 0, 60));
-                o.put("warm", clamp(r.warm, 0, 60));
+                o.put("boost", clamp(r.boost, 0, AppRule.MAX));
+                o.put("warm", clamp(r.warm, 0, AppRule.MAX));
                 obj.put(r.pkg, o);
             }
         } catch (JSONException ignored) {

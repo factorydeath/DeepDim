@@ -139,8 +139,6 @@
     <string name="notif_channel">Затемнение экрана</string>
     <string name="notif_channel_desc">Постоянное уведомление активного затемнения</string>
     <string name="notif_title">DeepDim активен</string>
-    <string name="notif_text">Вуаль %1$d%% · Extra Dim %2$d%% · Яркость %3$d%%</string>
-    <string name="notif_text_rootless">Вуаль %1$d%% · Яркость %2$d%%</string>
     <string name="notif_minus">−10%%</string>
     <string name="notif_plus">+10%%</string>
     <string name="notif_off">Выключить</string>
@@ -242,4 +240,8 @@
     <string name="toast_emergency_off">Аварийное выключение: затемнение снято</string>
     <string name="handle_desc">Кнопка сброса DeepDim: тап — открыть, удержание — выключить</string>
     <string name="veil_capped">Вуаль ограничена %1$d%%: на Android 12+ более плотное окно блокирует касания. Глубже затемняют Extra Dim, яркость или служба Accessibility.</string>
+    <string name="notif_part_veil">Вуаль %1$d%%</string>
+    <string name="notif_part_extra">Extra Dim %1$d%%</string>
+    <string name="notif_part_hw">Яркость %1$d%%</string>
+    <string name="notif_no_layers">Слои недоступны — проверьте разрешения</string>
 </resources>
