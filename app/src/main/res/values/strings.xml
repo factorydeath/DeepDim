@@ -21,7 +21,7 @@
     <string name="layers">СЛОИ ЗАТЕМНЕНИЯ</string>
     <string name="layers_hint">Слои складываются. Чем больше слоёв — тем темнее экран.</string>
     <string name="layer_hw">Аппаратная яркость</string>
-    <string name="layer_hw_hint">Яркость самой панели. 0% — системный минимум, на Pixel с Even Dimmer уходит ещё ниже.</string>
+    <string name="layer_hw_hint">Яркость самой панели. Не ниже 3 процентов, чтобы экран оставался читаемым, даже если вуаль пропадёт. На Pixel с Even Dimmer уходит ниже системного минимума.</string>
     <string name="layer_extra">Системный Extra Dim</string>
     <string name="layer_extra_hint">Цветовая матрица Android поверх всего. Работает даже там, где оверлеи скрывают.</string>
     <string name="layer_extra_root_hint">Нужен root: прямое изменение защищённых настроек Android.</string>
@@ -83,7 +83,7 @@
     <string name="show_handle">Плавающая кнопка сброса</string>
     <string name="show_handle_hint">Крошечный кружок у правого края. Тап — открыть, удержание — выключить</string>
     <string name="volume_keys">Громкость регулирует затемнение</string>
-    <string name="volume_keys_hint">Нужна служба Accessibility. Кнопки громкости меняют вуаль на ±5%</string>
+    <string name="volume_keys_hint">Нужна служба Accessibility. Кнопки громкости меняют вуаль на ±5 процентов, только когда нет звонка и не играет звук. Три нажатия «тише» — аварийное выключение.</string>
     <string name="volume_on">Служба включена</string>
     <string name="volume_off">Служба выключена — нажмите, чтобы открыть настройки</string>
     <string name="haptics">Тактильный отклик</string>
@@ -246,4 +246,6 @@
     <string name="root_unknown_desc">Нажмите «Проверить root»: приложение не запрашивает su само, без вашего действия.</string>
     <string name="reset_restore_failed">Настройки сброшены, но вернуть системную яркость не удалось (нет ответа от su или нет разрешения на изменение настроек). Журнал исходной яркости сохранён — откат повторится при следующем запуске или по кнопке «Вернуть системную яркость».</string>
     <string name="percent_fmt">%1$d%%</string>
+    <string name="volume_dir">«Громче» — темнее</string>
+    <string name="volume_dir_hint">Выключите, чтобы «громче» делало экран светлее</string>
 </resources>

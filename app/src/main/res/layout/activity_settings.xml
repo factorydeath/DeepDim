@@ -225,6 +225,10 @@
                     android:id="@+id/rowVolume"
                     layout="@layout/switch_row" />
 
+                <include
+                    android:id="@+id/rowVolumeDir"
+                    layout="@layout/switch_row" />
+
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
