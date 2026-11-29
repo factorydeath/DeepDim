@@ -1,6 +1,5 @@
 package com.deepdim;
 
-import android.animation.TimeInterpolator;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
@@ -12,10 +11,8 @@ import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
-import android.view.WindowManager;
 import android.widget.Toast;
 
-import java.util.Locale;
 
 /** Мелкие общие вещи без AndroidX. */
 public final class Ui {
@@ -23,12 +20,24 @@ public final class Ui {
     private Ui() {
     }
 
-    public static int dp(Context context, float value) {
-        return Math.round(value * context.getResources().getDisplayMetrics().density);
+    private static final java.util.concurrent.ExecutorService BACKGROUND =
+            java.util.concurrent.Executors.newCachedThreadPool(r -> {
+                Thread t = new Thread(r, "deepdim-ui-bg");
+                t.setDaemon(true);
+                return t;
+            });
+
+    /**
+     * Фоновая работа экранов (su, PackageManager). Результат в UI отдавать через
+     * runOnUiThread с проверкой isFinishing()/isDestroyed(). Задачи не держат
+     * Activity дольше своей работы.
+     */
+    public static void background(Runnable task) {
+        BACKGROUND.execute(task);
     }
 
-    public static int sp(Context context, float value) {
-        return Math.round(value * context.getResources().getDisplayMetrics().scaledDensity);
+    public static int dp(Context context, float value) {
+        return Math.round(value * context.getResources().getDisplayMetrics().density);
     }
 
     public static void toast(Context context, String text) {
@@ -42,10 +51,13 @@ public final class Ui {
         return new android.app.AlertDialog.Builder(context, R.style.Theme_DeepDim_Dialog);
     }
 
+    @SuppressWarnings("deprecation") // ветки для старых API: на 35+ edge-to-edge и так включён
     public static void edgeToEdge(Activity activity) {
         Window window = activity.getWindow();
-        window.setStatusBarColor(Color.TRANSPARENT);
-        window.setNavigationBarColor(Color.TRANSPARENT);
+        if (android.os.Build.VERSION.SDK_INT < 35) {
+            window.setStatusBarColor(Color.TRANSPARENT);
+            window.setNavigationBarColor(Color.TRANSPARENT);
+        }
         if (android.os.Build.VERSION.SDK_INT >= 29) {
             window.setNavigationBarContrastEnforced(false);
         }
@@ -95,10 +107,8 @@ public final class Ui {
         try {
             String enabled = Settings.Secure.getString(context.getContentResolver(),
                     Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
-            if (enabled == null) return false;
-            String pkg = context.getPackageName().toLowerCase(Locale.ROOT);
-            return enabled.toLowerCase(Locale.ROOT).contains(pkg)
-                    && enabled.toLowerCase(Locale.ROOT).contains("volumekeyservice");
+            return AccessibilityList.contains(enabled, context.getPackageName(),
+                    VolumeKeyService.class.getName());
         } catch (Throwable t) {
             return false;
         }
@@ -151,19 +161,18 @@ public final class Ui {
         }
     }
 
+    /**
+     * Общий экран оптимизации батареи: без REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+     * (Google Play допускает это разрешение только для узкого списка приложений).
+     */
     public static void openBatterySettings(Activity activity) {
         try {
-            activity.startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                    android.net.Uri.parse("package:" + activity.getPackageName())));
+            activity.startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
         } catch (Throwable t) {
             try {
-                activity.startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
-            } catch (Throwable t2) {
-                try {
-                    activity.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            android.net.Uri.parse("package:" + activity.getPackageName())));
-                } catch (Throwable ignored) {
-                }
+                activity.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:" + activity.getPackageName())));
+            } catch (Throwable ignored) {
             }
         }
     }
@@ -174,6 +183,43 @@ public final class Ui {
                     .putExtra(Settings.EXTRA_APP_PACKAGE, activity.getPackageName()));
         } catch (Throwable ignored) {
         }
+    }
+
+    private static final android.util.LruCache<String, android.graphics.drawable.Drawable> ICONS =
+            new android.util.LruCache<>(96);
+    private static final android.util.LruCache<String, String> LABELS =
+            new android.util.LruCache<>(256);
+
+    /**
+     * Иконка приложения в ImageView: из кэша сразу, иначе заглушка и загрузка
+     * в фоне. Тег защищает от переиспользованных строк списка.
+     */
+    public static void loadIcon(android.widget.ImageView view, String pkg) {
+        android.graphics.drawable.Drawable cached = ICONS.get(pkg);
+        view.setTag(R.id.rowIcon, pkg);
+        if (cached != null) {
+            view.setImageDrawable(cached);
+            return;
+        }
+        view.setImageResource(R.drawable.ic_apps);
+        Context app = view.getContext().getApplicationContext();
+        background(() -> {
+            android.graphics.drawable.Drawable icon = appIcon(app, pkg);
+            ICONS.put(pkg, icon);
+            view.post(() -> {
+                if (pkg.equals(view.getTag(R.id.rowIcon))) view.setImageDrawable(icon);
+            });
+        });
+    }
+
+    /** Подпись приложения с кэшем. PackageManager — IPC: в цикле звать только из фона. */
+    public static String appLabelCached(Context context, String pkg) {
+        String label = LABELS.get(pkg);
+        if (label == null) {
+            label = appLabel(context, pkg);
+            LABELS.put(pkg, label);
+        }
+        return label;
     }
 
     public static android.graphics.drawable.Drawable appIcon(Context context, String pkg) {

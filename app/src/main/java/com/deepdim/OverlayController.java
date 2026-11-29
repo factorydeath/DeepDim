@@ -264,7 +264,8 @@ public final class OverlayController {
             confirmView.setGravity(Gravity.CENTER);
             confirmView.setPadding(dp(20), dp(14), dp(20), dp(14));
             confirmView.setOnClickListener(v -> {
-                v.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+                v.performHapticFeedback(Build.VERSION.SDK_INT >= 30
+                        ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.VIRTUAL_KEY);
                 Runnable r = this.onConfirm;
                 hideConfirm();
                 if (r != null) r.run();

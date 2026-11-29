@@ -28,11 +28,11 @@ public final class RootSetup {
 
     public static void run(Context context, Callback callback) {
         final Context app = context.getApplicationContext();
-        Thread t = new Thread(() -> {
+        Ui.background(() -> {
             boolean root = RootShell.isAvailable();
             Prefs.get(app).setRootState(root ? Prefs.ROOT_YES : Prefs.ROOT_NO);
             boolean granted = false;
-            String log = root ? "root: uid=0" : "su недоступен";
+            String log = root ? "root: uid=0" : "su: not available";
             if (root) {
                 String pkg = app.getPackageName();
                 String cmd = "appops set " + pkg + " SYSTEM_ALERT_WINDOW allow\n"
@@ -47,8 +47,6 @@ public final class RootSetup {
             }
             final Status status = new Status(root, granted, log);
             new Handler(Looper.getMainLooper()).post(() -> callback.onDone(status));
-        }, "deepdim-root-setup");
-        t.setDaemon(true);
-        t.start();
+        });
     }
 }

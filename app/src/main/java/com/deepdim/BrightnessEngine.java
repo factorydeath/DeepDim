@@ -82,7 +82,7 @@ public final class BrightnessEngine {
     /** Синхронный вариант {@link #restoreStaleAsync()}; только из очереди движка. */
     public synchronized void restoreStaleNow() {
         if (!prefs.journalDirty()) return;
-        Log.i(TAG, "restoreStale: откатываем системные слои после сбоя/перезагрузки");
+        Log.i(TAG, "restoreStale: rolling back system layers after crash/reboot");
         restoreAll();
     }
 
@@ -147,7 +147,7 @@ public final class BrightnessEngine {
             Log.d(TAG, "captured system brightness=" + brightness + " mode=" + mode + " ok=" + ok);
             return ok;
         } catch (Settings.SettingNotFoundException e) {
-            Log.w(TAG, "captureSystem: нет screen_brightness, не трогаем яркость");
+            Log.w(TAG, "captureSystem: no screen_brightness, leaving brightness alone");
             return false;
         }
     }
@@ -235,7 +235,7 @@ public final class BrightnessEngine {
             dm.setBrightness(Display.DEFAULT_DISPLAY, clamp(percent, 0, 100),
                     DisplayManager.BRIGHTNESS_UNIT_PERCENTAGE);
         } catch (Throwable t) {
-            Log.d(TAG, "DisplayManager.setBrightness недоступен: " + t);
+            Log.d(TAG, "DisplayManager.setBrightness unavailable: " + t);
         }
     }
 
@@ -353,7 +353,7 @@ public final class BrightnessEngine {
 
     private boolean applyExtra(int level) {
         if (!captureExtra()) {
-            Log.w(TAG, "applyExtra: не удалось прочитать исходный Extra Dim, слой не применяем");
+            Log.w(TAG, "applyExtra: could not read original Extra Dim, layer not applied");
             return false;
         }
         level = SafetyPolicy.clampExtra(level);

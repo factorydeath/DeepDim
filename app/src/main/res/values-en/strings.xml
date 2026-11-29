@@ -4,14 +4,12 @@
     <string name="tagline">DEPTH OF LIGHT</string>
     <string name="root_badge">ROOT</string>
     <string name="rootless_badge">NO ROOT</string>
-    <string name="root_badge_short">ROOT</string>
 
     <string name="active">Active</string>
     <string name="inactive">Off</string>
     <string name="status_active">The screen is dimmed below the system minimum</string>
     <string name="status_inactive">Turn on to go dark</string>
     <string name="status_no_overlay">Display over other apps permission needed</string>
-    <string name="status_no_root_extra">Extra Dim is unavailable without root</string>
 
     <string name="presets">PRESETS</string>
     <string name="preset_off">Off</string>
@@ -30,10 +28,8 @@
     <string name="layer_warm">Warm tint</string>
     <string name="layer_warm_hint">Tints the veil amber. It is a tint, not a blue-light filter: it does not remove the spectrum.</string>
     <string name="layer_veil">Veil</string>
-    <string name="layer_veil_hint">Full-screen black layer. The main source of deep dimming.</string>
 
     <string name="schedule">SCHEDULE</string>
-    <string name="schedule_enable">Night mode</string>
     <string name="schedule_hint">Turns on the night profile within the window and restores the previous state in the morning.</string>
     <string name="schedule_from">FROM</string>
     <string name="schedule_to">TO</string>
@@ -110,20 +106,15 @@
     <string name="apps_grant_usage">Allow access</string>
     <string name="apps_rule_fmt">+%1$d%% veil · +%2$d%% warmth</string>
     <string name="apps_remove">Remove rule</string>
-    <string name="apps_edit">Edit rule</string>
-    <string name="apps_boost">Extra dimming</string>
-    <string name="apps_warm">Extra warmth</string>
     <string name="apps_save">Save</string>
     <string name="apps_search">Search apps</string>
 
     <string name="reset_card">RESET</string>
     <string name="restore_now">Restore system brightness now</string>
-    <string name="restore_now_hint">Removes all applied layers without turning the app off</string>
     <string name="reset_all">Reset all settings</string>
     <string name="reset_all_confirm">Delete all settings and rules and restore brightness?</string>
     <string name="reset_done">Done</string>
     <string name="cancel">Cancel</string>
-    <string name="ok">OK</string>
 
     <string name="about">ABOUT</string>
     <string name="about_text">DeepDim is manual control of light. The overlay, system Extra Dim and direct backlight access work together to make the screen truly dark.\n\nNo telemetry, ads or network. Everything stays local.</string>
@@ -197,8 +188,6 @@
     <string name="perm_alarms">Exact alarms</string>
     <string name="perm_battery">Battery optimization</string>
     <string name="perm_accessibility">Accessibility service</string>
-    <string name="perm_granted">granted</string>
-    <string name="perm_denied">not granted</string>
     <string name="access_card">PERMISSIONS</string>
     <string name="access_hint">Tap a row to open the relevant Android screen.</string>
     <string name="access_overlay_hint">Without it DeepDim cannot dim other apps</string>
@@ -211,16 +200,13 @@
     <string name="access_ok">ready</string>
     <string name="access_off">needed</string>
     <string name="access_optional">optional</string>
-    <string name="open_android_settings">Open Android settings</string>
     <string name="permission_needed">PERMISSION REQUIRED</string>
     <string name="permission_overlay_body">To dim other apps, DeepDim needs Display over other apps access. With root it is granted automatically.</string>
-    <string name="permission_write_body">Permission to modify system settings is required to control panel brightness.</string>
 
     <string name="back">Back</string>
     <string name="open">Open</string>
     <string name="tile_add_hint">Add the DeepDim tile to the Quick Settings shade manually</string>
     <string name="widget_pin_failed">Long-press the home screen → Widgets → DeepDim</string>
-    <string name="widget_pin_ok">Widget added to the home screen</string>
     <string name="layer_hw_no_access">Root or permission to modify system settings is required.</string>
     <string name="status_active_app">Screen dimmed · +%1$d%% for “%2$s”</string>
     <string name="diag_ready">Done</string>
@@ -256,4 +242,8 @@
     <string name="schedule_profile_extra">Extra Dim · %1$d%%</string>
     <string name="schedule_profile_hint">The schedule applies these values. Extra Dim works only with root.</string>
     <string name="grant_with_root">Have root? Grant via root</string>
+    <string name="root_unknown">Root not checked yet</string>
+    <string name="root_unknown_desc">Tap \"Check root\": the app never asks for su on its own.</string>
+    <string name="reset_restore_failed">Settings were reset, but the system brightness could not be restored (no su response or no permission to modify settings). The original brightness log was kept — the rollback will be retried on next start or via \"Restore system brightness\".</string>
+    <string name="percent_fmt">%1$d%%</string>
 </resources>

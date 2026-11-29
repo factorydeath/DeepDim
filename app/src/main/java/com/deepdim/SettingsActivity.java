@@ -2,14 +2,12 @@ package com.deepdim;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.AppOpsManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
-import android.os.Process;
 import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -91,7 +89,7 @@ public final class SettingsActivity extends Activity {
         setupReset();
         fillVersion();
 
-        checkRoot(false);
+        showSavedRootState();
         refreshUsageUi();
         refreshRules();
         refreshPermissions();
@@ -104,37 +102,48 @@ public final class SettingsActivity extends Activity {
         refreshUsageUi();
         refreshRules();
         refreshPermissions();
-        if (rootAvailable == null) checkRoot(false);
-        else applyRootUi();
+        if (!rootChecking) showSavedRootState();
         if (Boolean.TRUE.equals(rootAvailable) && !sysfsLoaded) loadSysfsSummary();
     }
 
     // ---------------------------------------------------------------- root
 
     private void setupRootCard() {
-        btnCheckRoot.setOnClickListener(v -> checkRoot(true));
+        btnCheckRoot.setOnClickListener(v -> checkRoot());
         btnGrantRoot.setOnClickListener(v -> grantRoot());
         btnDiagRoot.setOnClickListener(v ->
                 startActivity(new Intent(this, DiagnosticsActivity.class)));
     }
 
-    private void checkRoot(boolean force) {
+    /** Без обращения к su: результат последней проверки по кнопке. */
+    private void showSavedRootState() {
+        int saved = prefs.rootState();
+        rootAvailable = saved == Prefs.ROOT_UNKNOWN ? null
+                : saved == Prefs.ROOT_YES && !Boolean.FALSE.equals(RootShell.cached());
+        applyRootUi();
+        if (rootAvailable == null) {
+            rootState.setText(R.string.root_unknown);
+            rootDesc.setText(R.string.root_unknown_desc);
+        }
+    }
+
+    /** Только по кнопке «Проверить root». */
+    private void checkRoot() {
         if (rootChecking) return;
         rootChecking = true;
         rootState.setText(R.string.root_checking);
-        if (force) RootShell.resetCache();
-        Thread thread = new Thread(() -> {
+        RootShell.resetCache();
+        Ui.background(() -> {
             boolean root = RootShell.isAvailable();
             prefs.setRootState(root ? Prefs.ROOT_YES : Prefs.ROOT_NO);
             runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
                 rootChecking = false;
                 rootAvailable = root;
                 applyRootUi();
                 if (root) loadSysfsSummary();
             });
-        }, "deepdim-settings-root");
-        thread.setDaemon(true);
-        thread.start();
+        });
     }
 
     private void applyRootUi() {
@@ -175,7 +184,7 @@ public final class SettingsActivity extends Activity {
     private void loadSysfsSummary() {
         if (!Boolean.TRUE.equals(rootAvailable)) return;
         sysfsLoaded = true;
-        Thread thread = new Thread(() -> {
+        Ui.background(() -> {
             String summary;
             try {
                 if (Backlight.nodes(true).isEmpty()) {
@@ -188,11 +197,10 @@ public final class SettingsActivity extends Activity {
             }
             final String text = summary;
             runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
                 if (sysfsSubtitle != null) sysfsSubtitle.setText(text);
             });
-        }, "deepdim-settings-sysfs");
-        thread.setDaemon(true);
-        thread.start();
+        });
     }
 
     // ------------------------------------------------------------- behavior
@@ -453,23 +461,35 @@ public final class SettingsActivity extends Activity {
         btnUsage.setVisibility(allowed ? View.GONE : View.VISIBLE);
     }
 
+    private int rulesGeneration;
+
+    /** Подписи приложений читаются в фоне, иконки — через кэш {@link Ui#loadIcon}. */
     private void refreshRules() {
-        rulesContainer.removeAllViews();
         Map<String, AppRule> rules = prefs.rules();
         appsEmpty.setVisibility(rules.isEmpty() ? View.VISIBLE : View.GONE);
+        final List<AppRule> list = new ArrayList<>(rules.values());
+        final int generation = ++rulesGeneration;
+        Ui.background(() -> {
+            final Map<String, String> labels = new HashMap<>();
+            for (AppRule rule : list) labels.put(rule.pkg, Ui.appLabelCached(this, rule.pkg));
+            Collections.sort(list, (a, b) -> labels.get(a.pkg).compareToIgnoreCase(labels.get(b.pkg)));
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || generation != rulesGeneration) return;
+                showRules(list, labels);
+            });
+        });
+    }
 
-        List<AppRule> list = new ArrayList<>(rules.values());
-        Collections.sort(list, (a, b) -> Ui.appLabel(this, a.pkg)
-                .compareToIgnoreCase(Ui.appLabel(this, b.pkg)));
-
+    private void showRules(List<AppRule> list, Map<String, String> labels) {
+        rulesContainer.removeAllViews();
         for (AppRule rule : list) {
             View row = getLayoutInflater().inflate(R.layout.row_link, rulesContainer, false);
             TextView title = row.findViewById(R.id.rowTitle);
             TextView subtitle = row.findViewById(R.id.rowSubtitle);
             ImageView icon = row.findViewById(R.id.rowIcon);
-            title.setText(Ui.appLabel(this, rule.pkg));
+            title.setText(labels.get(rule.pkg));
             subtitle.setText(getString(R.string.apps_rule_fmt, rule.boost, rule.warm));
-            icon.setImageDrawable(Ui.appIcon(this, rule.pkg));
+            Ui.loadIcon(icon, rule.pkg);
             row.setOnClickListener(v -> showRuleDialog(rule));
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -525,7 +545,7 @@ public final class SettingsActivity extends Activity {
         });
 
         AlertDialog dialog = Ui.dialog(this)
-                .setTitle(Ui.appLabel(this, rule.pkg))
+                .setTitle(Ui.appLabelCached(this, rule.pkg))
                 .setIcon(Ui.appIcon(this, rule.pkg))
                 .setView(box)
                 .setPositiveButton(R.string.apps_save, (d, which) -> {
@@ -541,7 +561,24 @@ public final class SettingsActivity extends Activity {
         dialog.show();
     }
 
+    /** Список приложений с лаунчер-активити собирается в фоне: это десятки IPC-вызовов. */
     private void showAppPicker() {
+        btnAddApp.setEnabled(false);
+        Ui.background(() -> {
+            List<AppEntry> entries = loadLauncherApps();
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                btnAddApp.setEnabled(true);
+                if (entries.isEmpty()) {
+                    Ui.toast(this, getString(R.string.apps_empty));
+                    return;
+                }
+                showAppSearchDialog(entries);
+            });
+        });
+    }
+
+    private List<AppEntry> loadLauncherApps() {
         PackageManager pm = getPackageManager();
         Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> resolved;
@@ -570,13 +607,7 @@ public final class SettingsActivity extends Activity {
             entries.add(new AppEntry(entry.getKey(), entry.getValue()));
         }
         Collections.sort(entries, (a, b) -> a.label.compareToIgnoreCase(b.label));
-
-        if (entries.isEmpty()) {
-            Ui.toast(this, getString(R.string.apps_empty));
-            return;
-        }
-
-        showAppSearchDialog(entries);
+        return entries;
     }
 
     private void showAppSearchDialog(List<AppEntry> entries) {
@@ -697,7 +728,7 @@ public final class SettingsActivity extends Activity {
             ImageView chevron = row.findViewById(R.id.rowChevron);
             title.setText(entry.label);
             subtitle.setText(entry.pkg);
-            icon.setImageDrawable(Ui.appIcon(SettingsActivity.this, entry.pkg));
+            Ui.loadIcon(icon, entry.pkg);
             if (chevron != null) chevron.setVisibility(View.GONE);
             return row;
         }
@@ -735,10 +766,13 @@ public final class SettingsActivity extends Activity {
 
     /**
      * Сброс нельзя делать до отката яркости: журнал исходных значений нужен
-     * движку, чтобы вернуть панель в прежнее состояние. Ждём, пока он очистится.
+     * движку, чтобы вернуть панель в прежнее состояние. Ждём, пока он
+     * очистится. Если за 8 секунд откат не случился (su не ответил, нет
+     * WRITE_SETTINGS), настройки сбрасываются, но журнал сохраняется, чтобы
+     * вернуть яркость позже, и пользователь видит ошибку.
      */
     private void waitForRestoreThenClear() {
-        Thread thread = new Thread(() -> {
+        Ui.background(() -> {
             long deadline = System.currentTimeMillis() + 8000L;
             while (prefs.journalDirty() && System.currentTimeMillis() < deadline) {
                 try {
@@ -748,20 +782,23 @@ public final class SettingsActivity extends Activity {
                     break;
                 }
             }
-            try {
-                Thread.sleep(150L);
-            } catch (InterruptedException ignored) {
-                Thread.currentThread().interrupt();
-            }
+            final boolean restored = !prefs.journalDirty();
+            if (restored) prefs.clearAll();
+            else prefs.clearAllExceptJournal();
             runOnUiThread(() -> {
-                prefs.clearAll();
                 if (isFinishing() || isDestroyed()) return;
-                Ui.toast(this, getString(R.string.reset_done));
+                if (restored) {
+                    Ui.toast(this, getString(R.string.reset_done));
+                } else {
+                    Ui.dialog(this)
+                            .setTitle(R.string.reset_all)
+                            .setMessage(R.string.reset_restore_failed)
+                            .setPositiveButton(android.R.string.ok, null)
+                            .show();
+                }
                 recreate();
             });
-        }, "deepdim-reset");
-        thread.setDaemon(true);
-        thread.start();
+        });
     }
 
     private void fillVersion() {

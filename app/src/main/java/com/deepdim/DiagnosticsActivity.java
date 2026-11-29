@@ -8,7 +8,6 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.view.View;
 import android.widget.TextView;
 
 import java.text.SimpleDateFormat;
@@ -55,15 +54,21 @@ public final class DiagnosticsActivity extends Activity {
         diagStatus.setText(R.string.diag_progress);
         diagText.setText("");
 
-        Thread thread = new Thread(() -> {
+        // Состояние сервиса читается здесь, на главном потоке, — не из фона.
+        DimService service = DimService.peek();
+        final boolean serviceRunning = service != null;
+        final DimState state = service != null ? service.getState() : DimState.fromPrefs(this);
+        final boolean a11yOverlay = VolumeKeyService.overlayConnected();
+        Ui.background(() -> {
             String report;
             try {
-                report = buildReport();
+                report = buildReport(serviceRunning, state, a11yOverlay);
             } catch (Throwable t) {
                 report = getString(R.string.diag_failed) + "\n\n" + t;
             }
             final String result = report;
             runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
                 lastReport = result;
                 diagText.setText(result);
                 diagStatus.setText(R.string.diag_ready);
@@ -71,12 +76,10 @@ public final class DiagnosticsActivity extends Activity {
                 btnRun.setAlpha(1f);
                 running = false;
             });
-        }, "deepdim-diagnostics");
-        thread.setDaemon(true);
-        thread.start();
+        });
     }
 
-    private String buildReport() {
+    private String buildReport(boolean serviceRunning, DimState state, boolean a11yOverlay) {
         StringBuilder sb = new StringBuilder(4096);
         String time = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
                 .format(new Date());
@@ -94,7 +97,8 @@ public final class DiagnosticsActivity extends Activity {
         }
         sb.append("app: ").append(appVersion()).append("\n\n");
 
-        boolean root = RootShell.isAvailable();
+        // Root проверяем, только если пользователь уже проверял его кнопкой.
+        boolean root = RootShell.usable(this);
         sb.append("== root ==\n");
         sb.append("available: ").append(root ? "yes" : "no").append('\n');
         sb.append("su binary: ").append(root ? "ok" : "not found").append("\n\n");
@@ -159,12 +163,10 @@ public final class DiagnosticsActivity extends Activity {
                 .append(Ui.accessibilityEnabled(this) ? "yes" : "no").append('\n');
         sb.append('\n');
 
-        DimService service = DimService.peek();
-        DimState state = service != null ? service.getState() : DimState.fromPrefs(this);
         sb.append("== service ==\n");
-        sb.append("instance: ").append(service != null ? "running" : "not running").append('\n');
+        sb.append("instance: ").append(serviceRunning ? "running" : "not running").append('\n');
         sb.append("active: ").append(state.enabled ? "yes" : "no").append('\n');
-        sb.append("veil_engine: ").append(VolumeKeyService.overlayConnected()
+        sb.append("veil_engine: ").append(a11yOverlay
                 ? "accessibility" : "application").append('\n');
         sb.append("dim=").append(state.dim)
                 .append(" app_boost=").append(state.appBoost)
