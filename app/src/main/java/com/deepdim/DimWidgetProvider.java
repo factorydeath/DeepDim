@@ -3,36 +3,16 @@ package com.deepdim;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.Context;
-import android.content.Intent;
 import android.widget.RemoteViews;
 
 /** Виджет с пятью быстрыми пресетами. */
 public final class DimWidgetProvider extends AppWidgetProvider {
-
-    public static final String ACTION_OFF = WidgetHelper.ACTION_OFF;
-    public static final String ACTION_READ = WidgetHelper.ACTION_READ;
-    public static final String ACTION_NIGHT = WidgetHelper.ACTION_NIGHT;
-    public static final String ACTION_CINEMA = WidgetHelper.ACTION_CINEMA;
-    public static final String ACTION_MAX = WidgetHelper.ACTION_MAX;
-    public static final String ACTION_OPEN = WidgetHelper.ACTION_OPEN;
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] appWidgetIds) {
         for (int id : appWidgetIds) {
             manager.updateAppWidget(id, build(context));
         }
-    }
-
-    @Override
-    public void onReceive(Context context, Intent intent) {
-        if (!WidgetHelper.handle(context, intent)) {
-            super.onReceive(context, intent);
-        }
-    }
-
-    /** Вызывается сервисом при каждом изменении состояния. */
-    public static void refresh(Context context) {
-        WidgetHelper.refresh(context, DimWidgetProvider.class);
     }
 
     static RemoteViews build(Context context) {
@@ -55,17 +35,17 @@ public final class DimWidgetProvider extends AppWidgetProvider {
                 on && Preset.MAX.id.equals(lastPreset));
 
         views.setOnClickPendingIntent(R.id.widgetStatus,
-                WidgetHelper.pending(context, DimWidgetProvider.class, WidgetHelper.ACTION_OPEN));
+                WidgetHelper.open(context));
         views.setOnClickPendingIntent(R.id.widgetOff,
-                WidgetHelper.pending(context, DimWidgetProvider.class, WidgetHelper.ACTION_OFF));
+                WidgetHelper.off(context));
         views.setOnClickPendingIntent(R.id.widgetRead,
-                WidgetHelper.pending(context, DimWidgetProvider.class, WidgetHelper.ACTION_READ));
+                WidgetHelper.preset(context, Preset.READ));
         views.setOnClickPendingIntent(R.id.widgetNight,
-                WidgetHelper.pending(context, DimWidgetProvider.class, WidgetHelper.ACTION_NIGHT));
+                WidgetHelper.preset(context, Preset.NIGHT));
         views.setOnClickPendingIntent(R.id.widgetCinema,
-                WidgetHelper.pending(context, DimWidgetProvider.class, WidgetHelper.ACTION_CINEMA));
+                WidgetHelper.preset(context, Preset.CINEMA));
         views.setOnClickPendingIntent(R.id.widgetMax,
-                WidgetHelper.pending(context, DimWidgetProvider.class, WidgetHelper.ACTION_MAX));
+                WidgetHelper.preset(context, Preset.MAX));
         return views;
     }
 }

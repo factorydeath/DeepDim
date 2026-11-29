@@ -236,6 +236,9 @@ public final class Prefs {
 
     // ----------------------------------------------------------------- misc
 
+    public String shortcutsKey() { return sp.getString("shortcuts_key", ""); }
+    public void setShortcutsKey(String v) { sp.edit().putString("shortcuts_key", v).apply(); }
+
     private static final String[] JOURNAL_KEYS = {
             "orig_sys", "orig_mode", "orig_sysfs", "hw_method",
             "orig_extra_level", "orig_extra_activated"
