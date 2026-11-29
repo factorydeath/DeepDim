@@ -10,3 +10,6 @@ keystore/
 captures/
 .externalNativeBuild/
 .cxx/
+*.jks
+*.keystore
+signing.properties

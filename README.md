@@ -36,29 +36,53 @@
 
 ## Сборка
 
-### Готовый APK
+Версия задаётся в одном месте — `version.properties` (`VERSION_NAME`,
+`VERSION_CODE`). Её читают и Gradle, и `tools/build_apk.sh`.
+
+### Подпись релиза
+
+Ключа и паролей в репозитории нет. Обе сборки берут их из переменных
+окружения или из `~/.gradle/gradle.properties`:
+
+```properties
+DEEPDIM_KEYSTORE_FILE=/путь/к/deepdim.jks
+DEEPDIM_KEYSTORE_PASSWORD=...
+DEEPDIM_KEY_ALIAS=deepdim
+DEEPDIM_KEY_PASSWORD=...
+```
+
+Если ключ не найден или пароль не задан, сборка релиза падает с понятной
+ошибкой и **не создаёт новый ключ**: APK, подписанный другим ключом, не встанет
+поверх уже установленного приложения. Храните резервную копию keystore вне
+репозитория.
+
+### Gradle
 
 ```bash
-./tools/build_apk.sh
+./gradlew assembleDebug        # debug-сборка (com.deepdim.debug), подпись не нужна
+./gradlew testDebugUnitTest    # unit-тесты (JVM, без устройства)
+./gradlew lintDebug            # Android Lint
+./gradlew assembleRelease      # нужен ключ, см. выше
+```
+
+Нужны JDK 17+ и Android SDK (platform android-37.0). Путь к SDK — в
+`ANDROID_HOME` или `local.properties` (`sdk.dir=...`).
+
+### Без Gradle
+
+```bash
+./tools/build_apk.sh             # подписанный DeepDim-<версия>.apk
+./tools/build_apk.sh --unsigned  # неподписанный APK — только проверить, что собирается
 ```
 
 Скрипт использует `aapt2`, `javac`, `d8`, `zipalign` и `apksigner` из
-`/opt/android-sdk` (build-tools 37.0.0, platform android-37.0), создаёт
-`keystore/deepdim.jks` при первом запуске и подписывает
-`DeepDim-1.2.2.apk` в корне проекта.
-
-Требования: JDK 17+, Android SDK 37, `zip`.
-
-### Android Studio
-
-В проекте также есть Gradle-файлы. Откройте папку `DeepDim` в Android Studio и
-соберите `assembleRelease`. Для release-подписи используйте keystore из
-`keystore/deepdim.jks` (пароль `deepdim`, alias `deepdim`).
+`$ANDROID_SDK_ROOT` (по умолчанию `/opt/android-sdk`; build-tools 37.0.0,
+platform android-37.0). Требования: JDK 17+, Android SDK 37, `zip`.
 
 ## Установка
 
 ```bash
-adb install -r DeepDim-1.2.2.apk
+adb install -r DeepDim-<версия>.apk
 ```
 
 При первом запуске приложение попросит root. После выдачи su оно автоматически
