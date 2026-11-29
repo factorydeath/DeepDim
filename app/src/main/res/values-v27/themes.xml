@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- windowLightNavigationBar есть только с API 27. -->
+    <style name="Theme.DeepDim" parent="Theme.DeepDim.Base">
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>
