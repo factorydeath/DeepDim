@@ -235,5 +235,6 @@
     <string name="rule_boost_fmt">Доп. затемнение · +%1$d%%</string>
     <string name="rule_warm_fmt">Доп. тепло · +%1$d%%</string>
     <string name="settings_open_failed">Не удалось открыть настройки</string>
+    <string name="diag_secure_no_root">secure settings недоступны без root</string>
     <string name="overlay_failed">Не удалось показать вуаль</string>
 </resources>

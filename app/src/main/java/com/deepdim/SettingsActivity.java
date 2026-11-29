@@ -125,6 +125,7 @@ public final class SettingsActivity extends Activity {
         if (force) RootShell.resetCache();
         Thread thread = new Thread(() -> {
             boolean root = RootShell.isAvailable();
+            prefs.setRootState(root ? Prefs.ROOT_YES : Prefs.ROOT_NO);
             runOnUiThread(() -> {
                 rootChecking = false;
                 rootAvailable = root;
