@@ -81,13 +81,9 @@ public final class Backlight {
         }
     }
 
-    public static boolean available() {
-        return !nodes(false).isEmpty();
-    }
-
     public static String summary() {
         List<Node> list = nodes(false);
-        if (list.isEmpty()) return "нет узлов";
+        if (list.isEmpty()) return "-";
         StringBuilder sb = new StringBuilder();
         for (Node n : list) {
             if (sb.length() > 0) sb.append(", ");

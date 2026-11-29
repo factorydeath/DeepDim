@@ -108,7 +108,7 @@ public final class RootShell {
     public static Result run(String command, int timeoutMs) {
         synchronized (LOCK) {
             if (Boolean.FALSE.equals(sAvailable)) {
-                return new Result(CODE_NO_ROOT, "su недоступен");
+                return new Result(CODE_NO_ROOT, "su: not available");
             }
             return runLocked(command, timeoutMs);
         }
@@ -118,7 +118,7 @@ public final class RootShell {
 
     private static Result runLocked(String command, int timeoutMs) {
         if (!ensureSessionLocked()) {
-            return new Result(CODE_NO_ROOT, "su не запускается");
+            return new Result(CODE_NO_ROOT, "su: cannot start");
         }
         String marker = MARKER + (++sCounter) + "_";
         try {

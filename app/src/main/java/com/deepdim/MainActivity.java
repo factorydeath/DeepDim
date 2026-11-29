@@ -42,8 +42,6 @@ public final class MainActivity extends Activity {
     private boolean bound;
     private boolean updating;
     private Boolean rootAvailable;
-    private boolean rootChecking;
-    private boolean autoGrantTried;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
 
@@ -59,6 +57,7 @@ public final class MainActivity extends Activity {
     private View permissionCard;
     private TextView permissionBody;
     private TextView btnGrantOverlay;
+    private TextView btnGrantRootMain;
 
     private TextView startTime;
     private TextView endTime;
@@ -146,11 +145,12 @@ public final class MainActivity extends Activity {
         rootBadge.setOnClickListener(v ->
                 startActivity(new Intent(this, SettingsActivity.class)));
 
-        ShortcutActivity.publish(this);
+        final android.content.Context appContext = getApplicationContext();
+        Ui.background(() -> ShortcutActivity.publish(appContext)); // ShortcutManager — @WorkerThread
         refreshAll();
         updateScheduleUi();
         refreshPermissionCard();
-        refreshRoot(false);
+        loadRootState();
         requestNotificationPermission();
         fillVersion();
     }
@@ -175,7 +175,7 @@ public final class MainActivity extends Activity {
         refreshPermissionCard();
         handler.removeCallbacks(sleepTick);
         handler.post(sleepTick);
-        if (rootAvailable == null) refreshRoot(false);
+        loadRootState();
     }
 
     @Override
@@ -216,6 +216,7 @@ public final class MainActivity extends Activity {
         permissionCard = findViewById(R.id.permissionCard);
         permissionBody = findViewById(R.id.permissionBody);
         btnGrantOverlay = findViewById(R.id.btnGrantOverlay);
+        btnGrantRootMain = findViewById(R.id.btnGrantRootMain);
 
         startTime = findViewById(R.id.startTime);
         endTime = findViewById(R.id.endTime);
@@ -477,13 +478,8 @@ public final class MainActivity extends Activity {
     }
 
     private void setupPermissionCard() {
-        btnGrantOverlay.setOnClickListener(v -> {
-            if (Boolean.TRUE.equals(rootAvailable)) {
-                grantWithRoot(false);
-            } else {
-                Ui.openOverlaySettings(this);
-            }
-        });
+        btnGrantOverlay.setOnClickListener(v -> Ui.openOverlaySettings(this));
+        btnGrantRootMain.setOnClickListener(v -> grantWithRoot());
     }
 
     // --------------------------------------------------------------- refresh
@@ -510,7 +506,7 @@ public final class MainActivity extends Activity {
             if (state.appBoost > 0 && state.activePackage != null
                     && !state.activePackage.isEmpty()) {
                 statusText.setText(getString(R.string.status_active_app,
-                        state.appBoost, Ui.appLabel(this, state.activePackage)));
+                        state.appBoost, Ui.appLabelCached(this, state.activePackage)));
             } else {
                 statusText.setText(R.string.status_active);
             }
@@ -533,15 +529,15 @@ public final class MainActivity extends Activity {
 
         hwRow.toggle.setChecked(state.hwEnabled);
         hwRow.slider.setProgress(state.hw);
-        hwRow.value.setText(state.hw + "%");
+        hwRow.value.setText(getString(R.string.percent_fmt, state.hw));
 
         extraRow.toggle.setChecked(state.extraEnabled);
         extraRow.slider.setProgress(state.extra);
-        extraRow.value.setText(state.extra + "%");
+        extraRow.value.setText(getString(R.string.percent_fmt, state.extra));
 
         warmRow.toggle.setChecked(state.warmEnabled);
         warmRow.slider.setProgress(state.warmth);
-        warmRow.value.setText(state.warmth + "%");
+        warmRow.value.setText(getString(R.string.percent_fmt, state.warmth));
 
         updatePresetSelection(state.enabled);
         updateSleepUi();
@@ -770,7 +766,7 @@ public final class MainActivity extends Activity {
         }
         updating = true;
         hwRow.toggle.setChecked(true);
-        hwRow.value.setText(value + "%");
+        hwRow.value.setText(getString(R.string.percent_fmt, value));
         updating = false;
     }
 
@@ -785,7 +781,7 @@ public final class MainActivity extends Activity {
         }
         updating = true;
         extraRow.toggle.setChecked(true);
-        extraRow.value.setText(value + "%");
+        extraRow.value.setText(getString(R.string.percent_fmt, value));
         updating = false;
     }
 
@@ -800,7 +796,7 @@ public final class MainActivity extends Activity {
         boolean warmOn = service != null ? service.getState().warmEnabled : prefs.warmEnabled();
         updating = true;
         warmRow.toggle.setChecked(warmOn);
-        warmRow.value.setText(value + "%");
+        warmRow.value.setText(getString(R.string.percent_fmt, value));
         updating = false;
     }
 
@@ -811,27 +807,17 @@ public final class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- root
 
-    private void refreshRoot(boolean force) {
-        if (rootChecking) return;
-        rootChecking = true;
-        if (force) RootShell.resetCache();
-        Thread thread = new Thread(() -> {
-            boolean root = RootShell.isAvailable();
-            prefs.setRootState(root ? Prefs.ROOT_YES : Prefs.ROOT_NO);
-            runOnUiThread(() -> {
-                rootChecking = false;
-                rootAvailable = root;
-                applyRootBadge();
-                applyLayerAvailability();
-                refreshPermissionCard();
-                if (root && !canDimNow() && !autoGrantTried) {
-                    autoGrantTried = true;
-                    grantWithRoot(true);
-                }
-            });
-        }, "deepdim-root-check");
-        thread.setDaemon(true);
-        thread.start();
+    /**
+     * Root не запрашивается сам при открытии экрана: показываем результат
+     * последней проверки, которую пользователь запустил кнопкой (здесь или в
+     * настройках). Так приложение не дёргает менеджер root без спроса и не
+     * выдаёт себе разрешения молча.
+     */
+    private void loadRootState() {
+        rootAvailable = prefs.rootState() == Prefs.ROOT_YES
+                && !Boolean.FALSE.equals(RootShell.cached());
+        applyRootBadge();
+        applyLayerAvailability();
     }
 
     private void applyRootBadge() {
@@ -842,21 +828,21 @@ public final class MainActivity extends Activity {
                 ? R.drawable.bg_badge_root : R.drawable.bg_badge_amber);
     }
 
-    private void grantWithRoot(boolean automatic) {
-        btnGrantOverlay.setEnabled(false);
-        btnGrantOverlay.setText(R.string.grant_running);
+    /** Только по кнопке: проверить root и выдать app-op разрешения. */
+    private void grantWithRoot() {
+        btnGrantRootMain.setEnabled(false);
+        btnGrantRootMain.setText(R.string.grant_running);
+        RootShell.resetCache();
         RootSetup.run(this, status -> {
-            btnGrantOverlay.setEnabled(true);
-            btnGrantOverlay.setText(R.string.perm_overlay);
+            if (isFinishing() || isDestroyed()) return;
+            btnGrantRootMain.setEnabled(true);
+            btnGrantRootMain.setText(R.string.grant_with_root);
             rootAvailable = status.root;
             applyRootBadge();
             applyLayerAvailability();
             refreshPermissionCard();
-            if (status.granted) {
-                Ui.toast(this, getString(R.string.grant_done));
-            } else if (!automatic) {
-                Ui.toast(this, getString(R.string.grant_fail));
-            }
+            Ui.toast(this, getString(status.granted ? R.string.grant_done
+                    : status.root ? R.string.grant_fail : R.string.toast_no_root));
         });
     }
 
@@ -894,11 +880,6 @@ public final class MainActivity extends Activity {
     }
 
     private void pinWidget() {
-        if (Build.VERSION.SDK_INT < 26) {
-            Ui.toast(this, getString(R.string.widget_pin_failed));
-            return;
-        }
-
         String[] titles = {
                 getString(R.string.widget_variant_presets),
                 getString(R.string.widget_variant_mini),
