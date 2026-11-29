@@ -382,6 +382,7 @@ public final class MainActivity extends Activity {
             updateScheduleUi();
         });
 
+        findViewById(R.id.btnScheduleProfile).setOnClickListener(v -> showScheduleProfile());
         findViewById(R.id.btnStartTime).setOnClickListener(v -> pickTime(true));
         findViewById(R.id.btnEndTime).setOnClickListener(v -> pickTime(false));
     }
@@ -558,6 +559,11 @@ public final class MainActivity extends Activity {
         }
     }
 
+    /**
+     * Подсказка расписания говорит, что происходит на самом деле: ночь активна и
+     * утром затрёт ночные правки, ночь отложена ручным включением/выключением,
+     * или будильник может опоздать без «Точных будильников».
+     */
     private void updateScheduleUi() {
         startTime.setText(ScheduleController.format(prefs.scheduleStart()));
         endTime.setText(ScheduleController.format(prefs.scheduleEnd()));
@@ -565,15 +571,114 @@ public final class MainActivity extends Activity {
         updating = true;
         switchSchedule.setChecked(enabled);
         updating = false;
-        if (enabled) {
-            scheduleHint.setText(getString(R.string.schedule_summary_on,
-                    ScheduleController.format(prefs.scheduleStart()),
-                    ScheduleController.format(prefs.scheduleEnd())));
-            scheduleHint.setTextColor(getColor(R.color.text2));
-        } else {
+        scheduleHint.setOnClickListener(null);
+        scheduleHint.setClickable(false);
+        if (!enabled) {
             scheduleHint.setText(R.string.schedule_summary_off);
             scheduleHint.setTextColor(getColor(R.color.text3));
+            return;
         }
+        long now = System.currentTimeMillis();
+        String end = ScheduleController.format(prefs.scheduleEnd());
+        String text;
+        if (prefs.scheduleActive()) {
+            text = getString(R.string.schedule_active_until, end);
+        } else if (ScheduleController.inWindow(prefs, now) && prefs.scheduleSnoozeUntil() > now) {
+            text = getString(R.string.schedule_snoozed, end);
+        } else {
+            text = getString(R.string.schedule_summary_on,
+                    ScheduleController.format(prefs.scheduleStart()), end,
+                    prefs.scheduleDim(), prefs.scheduleWarm());
+        }
+        if (!ScheduleController.exactAlarmsAllowed(this)) {
+            text = text + "\n" + getString(R.string.schedule_exact_needed);
+            scheduleHint.setTextColor(getColor(R.color.accent));
+            scheduleHint.setOnClickListener(v -> Ui.openExactAlarmSettings(this));
+        } else {
+            scheduleHint.setTextColor(getColor(R.color.text2));
+        }
+        scheduleHint.setText(text);
+    }
+
+    /** Диалог ночного профиля: что именно включает расписание. */
+    private void showScheduleProfile() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int side = Ui.dp(this, 22);
+        box.setPadding(side, Ui.dp(this, 6), side, 0);
+
+        TextView hint = new TextView(this);
+        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        hint.setTextColor(getColor(R.color.text3));
+        hint.setText(R.string.schedule_profile_hint);
+        box.addView(hint);
+
+        final int[] dim = {prefs.scheduleDim()};
+        final int[] warm = {prefs.scheduleWarm()};
+        final int[] hw = {prefs.scheduleHw()};
+        final int[] extra = {prefs.scheduleExtra()};
+        final boolean[] hwOn = {prefs.scheduleHwEnabled()};
+        final boolean[] extraOn = {prefs.scheduleExtraEnabled()};
+
+        addProfileSlider(box, R.string.schedule_profile_veil, 0, SafetyPolicy.VEIL_MAX, dim, null);
+        addProfileSlider(box, R.string.schedule_profile_warm, 0, 100, warm, null);
+        addProfileSlider(box, R.string.schedule_profile_hw, SafetyPolicy.HW_MIN, 100, hw, hwOn);
+        addProfileSlider(box, R.string.schedule_profile_extra, 0, SafetyPolicy.EXTRA_MAX, extra,
+                extraOn);
+
+        Ui.dialog(this)
+                .setTitle(R.string.schedule_profile)
+                .setView(box)
+                .setPositiveButton(R.string.apps_save, (d, which) -> {
+                    prefs.setScheduleDim(dim[0]);
+                    prefs.setScheduleWarm(warm[0]);
+                    prefs.setScheduleHw(hw[0]);
+                    prefs.setScheduleHwEnabled(hwOn[0]);
+                    prefs.setScheduleExtra(extra[0]);
+                    prefs.setScheduleExtraEnabled(extraOn[0]);
+                    updateScheduleUi();
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    private void addProfileSlider(LinearLayout box, int titleFmt, int min, int max,
+                                  int[] value, boolean[] enabled) {
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams headerParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        headerParams.topMargin = Ui.dp(this, 12);
+        box.addView(header, headerParams);
+
+        TextView title = new TextView(this);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        title.setTextColor(getColor(R.color.text2));
+        title.setText(getString(titleFmt, value[0]));
+        header.addView(title, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        ParamSlider slider = new ParamSlider(this);
+        slider.setRange(min, max);
+        slider.setProgress(value[0]);
+        slider.setOnProgressChanged((v, fromUser) -> {
+            value[0] = v;
+            title.setText(getString(titleFmt, v));
+        });
+        if (enabled != null) {
+            Switch toggle = new Switch(this);
+            toggle.setChecked(enabled[0]);
+            toggle.setContentDescription(getString(titleFmt, value[0]));
+            slider.setSliderEnabled(enabled[0]);
+            toggle.setOnCheckedChangeListener((b, checked) -> {
+                enabled[0] = checked;
+                slider.setSliderEnabled(checked);
+            });
+            header.addView(toggle);
+        }
+        box.addView(slider, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 48)));
     }
 
     private void applyLayerAvailability() {
