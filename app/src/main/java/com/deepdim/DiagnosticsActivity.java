@@ -224,15 +224,7 @@ public final class DiagnosticsActivity extends Activity {
     }
 
     private boolean usageAccess() {
-        try {
-            android.app.AppOpsManager ops = getSystemService(android.app.AppOpsManager.class);
-            if (ops == null) return false;
-            int mode = ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
-                    android.os.Process.myUid(), getPackageName());
-            return mode == android.app.AppOpsManager.MODE_ALLOWED;
-        } catch (Throwable t) {
-            return false;
-        }
+        return ForegroundMonitor.usageAccessGranted(this);
     }
 
     private boolean notificationPermission() {

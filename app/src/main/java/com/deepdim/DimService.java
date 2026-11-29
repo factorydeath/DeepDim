@@ -76,6 +76,9 @@ public final class DimService extends Service {
     private boolean evaluatingSchedule;
     private boolean stopping;
     private boolean warnedTooDark;
+    private int confirmLeft;
+    private boolean deepConfirmed;
+    private DimState lastSafeState;
     private int clients;
     private boolean started;
 
@@ -330,7 +333,12 @@ public final class DimService extends Service {
         }
         if (monitor != null) monitor.stop();
         if (overlay != null) overlay.destroy();
-        VolumeKeyService.syncOverlay(false, 0, 0);
+        OverlayController a11y = VolumeKeyService.overlay();
+        if (a11y != null) {
+            a11y.hideDim();
+            a11y.setHandleWanted(false);
+            a11y.hideConfirm();
+        }
 
         final boolean wasEnabled = state.enabled;
         state.enabled = false;
@@ -657,39 +665,123 @@ public final class DimService extends Service {
         prefs.setExtra(state.extra);
     }
 
+    /**
+     * Единственное место, где показывается вуаль. С подключённой службой
+     * доступности она живёт в её доверенном окне (поверх системных панелей),
+     * иначе — в обычном overlay, ограниченном 80% на Android 12+. Кнопка сброса
+     * и плашка подтверждения всегда в том же окне, что и вуаль, — поверх неё.
+     */
     private void syncOverlay() {
         if (overlay == null) return;
-        if (prefs.cleanScreenshots()) {
-            overlay.hideDim();
-            overlay.setHandleWanted(false);
-            VolumeKeyService.syncOverlay(false, 0, 0);
-            return;
+        OverlayController a11y = VolumeKeyService.overlay();
+        OverlayController target = a11y != null ? a11y : overlay;
+        OverlayController other = target == overlay ? a11y : overlay;
+        if (other != null) {
+            other.hideDim();
+            other.setHandleWanted(false);
+            other.hideConfirm();
         }
+
         boolean active = state.enabled && screenOn;
         if (!active) {
-            overlay.hideDim();
-            overlay.setHandleWanted(false);
-            VolumeKeyService.syncOverlay(false, 0, 0);
+            target.hideDim();
+            target.setHandleWanted(false);
+            target.hideConfirm();
             return;
         }
 
-        int dim = state.effectiveDim();
-        int warm = state.effectiveWarmth();
-
-        if (VolumeKeyService.overlayConnected()) {
-            overlay.hideDim();
-            overlay.setHandleWanted(false);
-            VolumeKeyService.syncOverlay(true, dim, warm);
+        boolean ok = true;
+        if (prefs.cleanScreenshots()) {
+            target.hideDim();
         } else {
-            VolumeKeyService.syncOverlay(false, 0, 0);
-            // Вуаль добавляется первой, кнопка сброса — поверх неё,
-            // иначе при 95% её почти не видно.
-            boolean ok = overlay.showDim(dim, warm);
-            overlay.setHandleWanted(ok && prefs.showHandle());
-            if (!ok && !VolumeKeyService.overlayConnected()) {
-                toast(getString(R.string.toast_overlay_needed));
+            ok = target.showDim(state.effectiveDim(), state.effectiveWarmth());
+            if (!ok) toast(getString(R.string.toast_overlay_needed));
+        }
+        // В глубоком затемнении кнопка сброса показывается принудительно —
+        // в любом режиме, в том числе со службой доступности.
+        boolean forceHandle = state.effectiveDim() >= 80 || SafetyPolicy.isDeep(state);
+        target.setHandleWanted(ok && (prefs.showHandle() || forceHandle));
+        if (confirmLeft > 0) {
+            target.showConfirm(confirmLeft, this::confirmDeep);
+        } else {
+            target.hideConfirm();
+        }
+    }
+
+    // ------------------------------------------------------ dead man's switch
+
+    /**
+     * Следит за переходом в глубокое затемнение. При входе в него запускается
+     * отсчёт {@link SafetyPolicy#CONFIRM_SECONDS} секунд и показывается плашка
+     * поверх вуали. Тап по ней — подтверждение; без него сервис возвращает
+     * последнее неглубокое состояние (или выключает затемнение).
+     */
+    private void checkDeep() {
+        boolean deep = SafetyPolicy.isDeep(state);
+        if (!deep) {
+            lastSafeState = state.copy();
+            deepConfirmed = false;
+            if (confirmLeft > 0) cancelConfirm();
+            return;
+        }
+        if (deepConfirmed || confirmLeft > 0) return;
+        confirmLeft = SafetyPolicy.CONFIRM_SECONDS;
+        main.removeCallbacks(confirmTick);
+        main.postDelayed(confirmTick, 1000L);
+        syncOverlay();
+    }
+
+    private final Runnable confirmTick = new Runnable() {
+        @Override
+        public void run() {
+            if (confirmLeft <= 0) return;
+            confirmLeft--;
+            if (confirmLeft > 0) {
+                syncOverlay();
+                main.postDelayed(this, 1000L);
+            } else {
+                revertDeep();
             }
         }
+    };
+
+    private void confirmDeep() {
+        deepConfirmed = true;
+        cancelConfirm();
+    }
+
+    private void cancelConfirm() {
+        confirmLeft = 0;
+        main.removeCallbacks(confirmTick);
+        syncOverlay();
+    }
+
+    private void revertDeep() {
+        confirmLeft = 0;
+        main.removeCallbacks(confirmTick);
+        DimState safe = lastSafeState;
+        toast(getString(R.string.toast_deep_reverted));
+        if (safe == null || !safe.enabled) {
+            setEnabled(false);
+            return;
+        }
+        state.dim = safe.dim;
+        state.warmth = safe.warmth;
+        state.warmEnabled = safe.warmEnabled;
+        state.hwEnabled = safe.hwEnabled;
+        state.hw = safe.hw;
+        state.extraEnabled = safe.extraEnabled;
+        state.extra = safe.extra;
+        prefs.setLastPreset("");
+        if (SafetyPolicy.isDeep(state)) {
+            // Глубину держит правило приложения — откатывать некуда, выключаем.
+            setEnabled(false);
+            return;
+        }
+        persistAll();
+        syncOverlay();
+        scheduleApply(0);
+        render();
     }
 
     private void startMonitorIfNeeded() {
@@ -832,6 +924,7 @@ public final class DimService extends Service {
     }
 
     private void render() {
+        checkDeep();
         DimState snapshot = state.copy();
         for (Listener l : listeners) {
             try {

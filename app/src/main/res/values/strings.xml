@@ -27,8 +27,8 @@
     <string name="layer_extra">Системный Extra Dim</string>
     <string name="layer_extra_hint">Цветовая матрица Android поверх всего. Работает даже там, где оверлеи скрывают.</string>
     <string name="layer_extra_root_hint">Нужен root: прямое изменение защищённых настроек Android.</string>
-    <string name="layer_warm">Тёплый фильтр</string>
-    <string name="layer_warm_hint">Убирает синий спектр — мягче для глаз ночью.</string>
+    <string name="layer_warm">Тёплая тонировка</string>
+    <string name="layer_warm_hint">Окрашивает вуаль в янтарный оттенок. Это тонировка, а не фильтр синего: спектр она не убирает.</string>
     <string name="layer_veil">Вуаль</string>
     <string name="layer_veil_hint">Полноэкранный чёрный слой. Главный источник глубокого затемнения.</string>
 
@@ -64,7 +64,7 @@
     <string name="diagnostics_hint">Проверить su, SELinux, подсветку и настройки</string>
     <string name="settings">Настройки</string>
     <string name="settings_hint">Автозапуск, защита, управление громкостью</string>
-    <string name="safety_note">Если экран стал слишком тёмным — удерживайте плавающую кнопку у края или выключите через уведомление.</string>
+    <string name="safety_note">Если экран стал слишком тёмным — удерживайте плавающую кнопку у края (в глубоком режиме она видна всегда), трижды нажмите «тише» при включённой службе Accessibility или не подтверждайте глубокое затемнение: через 10 секунд оно откатится само.</string>
     <string name="version_fmt">DeepDim %1$s · Android %2$s</string>
 
     <string name="settings_title">Настройки</string>
@@ -73,7 +73,7 @@
     <string name="root_ok">Root доступен</string>
     <string name="root_no">Root не найден</string>
     <string name="root_ok_desc">su отвечает, приложение может напрямую управлять подсветкой и системным Extra Dim.</string>
-    <string name="root_no_desc">Без root работают вуаль и тёплый фильтр. Аппаратная яркость — только через WRITE_SETTINGS.</string>
+    <string name="root_no_desc">Без root работают вуаль и тонировка. Аппаратная яркость — только через WRITE_SETTINGS.</string>
     <string name="btn_check_root">Проверить root</string>
     <string name="btn_grant">Выдать разрешения</string>
     <string name="btn_diag">Диагностика</string>
@@ -144,7 +144,7 @@
     <string name="notif_minus">−10%%</string>
     <string name="notif_plus">+10%%</string>
     <string name="notif_off">Выключить</string>
-    <string name="toast_too_dark">Очень темно. Удерживайте плавающую кнопку для сброса.</string>
+    <string name="toast_too_dark">Очень темно. Удерживайте плавающую кнопку, чтобы выключить; со службой Accessibility — трижды нажмите «тише».</string>
     <string name="toast_overlay_needed">Разрешите «Поверх других приложений»</string>
     <string name="toast_no_root">Root не найден</string>
     <string name="toast_dim_off">Затемнение выключено</string>
@@ -237,4 +237,9 @@
     <string name="settings_open_failed">Не удалось открыть настройки</string>
     <string name="diag_secure_no_root">secure settings недоступны без root</string>
     <string name="overlay_failed">Не удалось показать вуаль</string>
+    <string name="confirm_deep">Очень темно. Нажмите, чтобы оставить · %1$d</string>
+    <string name="toast_deep_reverted">Глубокое затемнение отменено: не было подтверждения</string>
+    <string name="toast_emergency_off">Аварийное выключение: затемнение снято</string>
+    <string name="handle_desc">Кнопка сброса DeepDim: тап — открыть, удержание — выключить</string>
+    <string name="veil_capped">Вуаль ограничена %1$d%%: на Android 12+ более плотное окно блокирует касания. Глубже затемняют Extra Dim, яркость или служба Accessibility.</string>
 </resources>

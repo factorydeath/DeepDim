@@ -88,6 +88,10 @@ public final class Prefs {
     public boolean volumeKeys() { return sp.getBoolean("volume_keys", false); }
     public void setVolumeKeys(boolean v) { sp.edit().putBoolean("volume_keys", v).apply(); }
 
+    /** true — «громче» делает темнее (как раньше), false — «громче» делает светлее. */
+    public boolean volumeUpDarker() { return sp.getBoolean("volume_up_darker", true); }
+    public void setVolumeUpDarker(boolean v) { sp.edit().putBoolean("volume_up_darker", v).apply(); }
+
     public boolean sysfsEnabled() { return sp.getBoolean("sysfs_enabled", false); }
     public void setSysfsEnabled(boolean v) { sp.edit().putBoolean("sysfs_enabled", v).apply(); }
 
