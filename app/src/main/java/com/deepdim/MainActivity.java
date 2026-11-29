@@ -146,7 +146,7 @@ public final class MainActivity extends Activity {
         rootBadge.setOnClickListener(v ->
                 startActivity(new Intent(this, SettingsActivity.class)));
 
-        handleIntent(getIntent());
+        ShortcutActivity.publish(this);
         refreshAll();
         updateScheduleUi();
         refreshPermissionCard();
@@ -197,7 +197,6 @@ public final class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        handleIntent(intent);
         refreshAll();
         refreshPermissionCard();
     }
@@ -751,28 +750,6 @@ public final class MainActivity extends Activity {
                 Ui.toast(this, getString(R.string.grant_fail));
             }
         });
-    }
-
-    // ------------------------------------------------------------ shortcuts
-
-    private void handleIntent(Intent intent) {
-        if (intent == null) return;
-        String action = intent.getAction();
-        if (action == null) return;
-        switch (action) {
-            case "com.deepdim.action.PRESET_NIGHT":
-                DimService.startPreset(this, Preset.NIGHT.id);
-                break;
-            case "com.deepdim.action.PRESET_CINEMA":
-                DimService.startPreset(this, Preset.CINEMA.id);
-                break;
-            case "com.deepdim.action.PRESET_OFF":
-                DimService.startAction(this, DimService.ACTION_DISABLE);
-                break;
-            default:
-                break;
-        }
-        intent.setAction(null);
     }
 
     // --------------------------------------------------------------- system

@@ -245,10 +245,10 @@ public final class DimService extends Service {
         String action = intent != null && intent.getAction() != null
                 ? intent.getAction() : ACTION_START;
 
-        if (!ACTION_DISABLE.equals(action) && !ACTION_RESTORE.equals(action)
-                && !ACTION_SLEEP.equals(action)) {
-            ensureForeground();
-        }
+        // Сервис мог быть запущен через startForegroundService (виджет, ярлык,
+        // плитка): startForeground() обязателен для любого действия. В конце
+        // команды, если затемнение выключено, foreground снимается.
+        ensureForeground();
 
         switch (action) {
             case ACTION_START:
@@ -272,10 +272,6 @@ public final class DimService extends Service {
                 break;
             case ACTION_SCHEDULE:
                 evaluateSchedule();
-                if (!state.enabled) {
-                    stopForegroundNow();
-                    maybeStopIfIdle();
-                }
                 break;
             case ACTION_RESTORE:
                 restoreNow();
@@ -292,6 +288,12 @@ public final class DimService extends Service {
 
         if (prefs.scheduleEnabled()) ScheduleController.scheduleNext(this);
         if (prefs.sleepUntil() > 0L) scheduleSleepCheck();
+        // Ничего не затемняем — не висим в foreground с уведомлением «активно»
+        // (кнопки ± виджета при выключенном затемнении, пресет без разрешения).
+        if (!state.enabled) {
+            stopForegroundNow();
+            maybeStopIfIdle();
+        }
         // START_STICKY: после убийства процесса система поднимет сервис снова, и он
         // либо вернёт затемнение, либо (если оно выключено) просто остановится.
         // Системные слои к этому моменту уже откатил App.onCreate().

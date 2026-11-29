@@ -3,7 +3,6 @@ package com.deepdim;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.Context;
-import android.content.Intent;
 import android.widget.RemoteViews;
 
 /** Панель: глубина, точная подстройка и открытие приложения. */
@@ -13,13 +12,6 @@ public final class PanelWidgetProvider extends AppWidgetProvider {
     public void onUpdate(Context context, AppWidgetManager manager, int[] appWidgetIds) {
         for (int id : appWidgetIds) {
             manager.updateAppWidget(id, build(context));
-        }
-    }
-
-    @Override
-    public void onReceive(Context context, Intent intent) {
-        if (!WidgetHelper.handle(context, intent)) {
-            super.onReceive(context, intent);
         }
     }
 
@@ -46,15 +38,15 @@ public final class PanelWidgetProvider extends AppWidgetProvider {
                 context.getColor(on ? R.color.accent : R.color.text3));
 
         views.setOnClickPendingIntent(R.id.panelRoot,
-                WidgetHelper.pending(context, PanelWidgetProvider.class, WidgetHelper.ACTION_OPEN));
+                WidgetHelper.open(context));
         views.setOnClickPendingIntent(R.id.panelMinus,
-                WidgetHelper.pending(context, PanelWidgetProvider.class, WidgetHelper.ACTION_MINUS));
+                WidgetHelper.nudge(context, -10));
         views.setOnClickPendingIntent(R.id.panelPlus,
-                WidgetHelper.pending(context, PanelWidgetProvider.class, WidgetHelper.ACTION_PLUS));
+                WidgetHelper.nudge(context, 10));
         views.setOnClickPendingIntent(R.id.panelToggle,
-                WidgetHelper.pending(context, PanelWidgetProvider.class, WidgetHelper.ACTION_TOGGLE));
+                WidgetHelper.toggle(context));
         views.setOnClickPendingIntent(R.id.panelOpen,
-                WidgetHelper.pending(context, PanelWidgetProvider.class, WidgetHelper.ACTION_OPEN));
+                WidgetHelper.open(context));
         return views;
     }
 }

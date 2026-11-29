@@ -2,26 +2,21 @@ package com.deepdim;
 
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
-import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.os.Handler;
-import android.os.Looper;
 import android.widget.RemoteViews;
 
-/** Общая логика всех виджетов DeepDim: действия, состояние и обновление. */
+/**
+ * Общая логика всех виджетов DeepDim: состояние, стили и кнопки.
+ *
+ * <p>Кнопки виджетов — это {@link PendingIntent} прямо на неэкспортированный
+ * {@link DimService} (или на {@link MainActivity}), а не broadcast на
+ * провайдер. Провайдеры виджетов обязаны быть exported, поэтому собственные
+ * действия в них принимать нельзя: любое приложение могло бы прислать явный
+ * broadcast и включить «Макс».
+ */
 final class WidgetHelper {
-
-    static final String ACTION_OFF = "com.deepdim.widget.OFF";
-    static final String ACTION_READ = "com.deepdim.widget.READ";
-    static final String ACTION_NIGHT = "com.deepdim.widget.NIGHT";
-    static final String ACTION_CINEMA = "com.deepdim.widget.CINEMA";
-    static final String ACTION_MAX = "com.deepdim.widget.MAX";
-    static final String ACTION_TOGGLE = "com.deepdim.widget.TOGGLE";
-    static final String ACTION_MINUS = "com.deepdim.widget.MINUS";
-    static final String ACTION_PLUS = "com.deepdim.widget.PLUS";
-    static final String ACTION_OPEN = "com.deepdim.widget.OPEN";
 
     private static final Class<?>[] PROVIDERS = {
             DimWidgetProvider.class,
@@ -31,52 +26,6 @@ final class WidgetHelper {
     };
 
     private WidgetHelper() {
-    }
-
-    static boolean handle(Context context, Intent intent) {
-        String action = intent == null ? null : intent.getAction();
-        if (action == null) return false;
-        switch (action) {
-            case ACTION_OPEN:
-                openApp(context);
-                return true;
-            case ACTION_OFF:
-                DimService.startAction(context, DimService.ACTION_DISABLE);
-                refreshDelayed(context);
-                return true;
-            case ACTION_TOGGLE:
-                DimService.startAction(context, isOn(context)
-                        ? DimService.ACTION_DISABLE : DimService.ACTION_ENABLE);
-                refreshDelayed(context);
-                return true;
-            case ACTION_MINUS:
-                DimService.startNudge(context, -10);
-                refreshDelayed(context);
-                return true;
-            case ACTION_PLUS:
-                DimService.startNudge(context, 10);
-                refreshDelayed(context);
-                return true;
-            case ACTION_READ:
-                preset(context, Preset.READ);
-                return true;
-            case ACTION_NIGHT:
-                preset(context, Preset.NIGHT);
-                return true;
-            case ACTION_CINEMA:
-                preset(context, Preset.CINEMA);
-                return true;
-            case ACTION_MAX:
-                preset(context, Preset.MAX);
-                return true;
-            default:
-                return false;
-        }
-    }
-
-    private static void preset(Context context, Preset preset) {
-        DimService.startPreset(context, preset.id);
-        refreshDelayed(context);
     }
 
     static boolean isOn(Context context) {
@@ -94,12 +43,45 @@ final class WidgetHelper {
                 ? R.string.widget_status_on : R.string.widget_status_off, percent);
     }
 
-    static PendingIntent pending(Context context,
-                                 Class<? extends AppWidgetProvider> provider,
-                                 String action) {
-        Intent intent = new Intent(context, provider).setAction(action);
-        int request = (provider.getSimpleName() + ':' + action).hashCode();
-        return PendingIntent.getBroadcast(context, request, intent,
+    /** Открыть приложение: обычный PendingIntent на activity, без запуска из receiver'а. */
+    static PendingIntent open(Context context) {
+        Intent intent = new Intent(context, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        return PendingIntent.getActivity(context, 0x0D10, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static PendingIntent toggle(Context context) {
+        return service(context, 0x0D11,
+                new Intent(context, DimService.class).setAction(DimService.ACTION_TOGGLE));
+    }
+
+    static PendingIntent off(Context context) {
+        return service(context, 0x0D12,
+                new Intent(context, DimService.class).setAction(DimService.ACTION_DISABLE));
+    }
+
+    static PendingIntent nudge(Context context, int delta) {
+        return service(context, delta < 0 ? 0x0D13 : 0x0D14,
+                new Intent(context, DimService.class)
+                        .setAction(DimService.ACTION_NUDGE)
+                        .putExtra(DimService.EXTRA_DELTA, delta));
+    }
+
+    static PendingIntent preset(Context context, Preset preset) {
+        return service(context, 0x0D20 + preset.ordinal(),
+                new Intent(context, DimService.class)
+                        .setAction(DimService.ACTION_PRESET)
+                        .putExtra(DimService.EXTRA_PRESET, preset.id));
+    }
+
+    /**
+     * Нажатие на виджет разрешает приложению запустить foreground-сервис из
+     * фона; сервис сразу вызывает startForeground() и снимает его, если
+     * затемнение выключено.
+     */
+    private static PendingIntent service(Context context, int request, Intent intent) {
+        return PendingIntent.getForegroundService(context, request, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
@@ -128,20 +110,13 @@ final class WidgetHelper {
         }
     }
 
-    static void refresh(Context context, Class<?> provider) {
-        try {
-            AppWidgetManager manager = AppWidgetManager.getInstance(context);
-            if (manager != null) refresh(manager, context, provider);
-        } catch (Throwable ignored) {
-        }
-    }
-
     private static void refresh(AppWidgetManager manager, Context context, Class<?> provider) {
         ComponentName component = new ComponentName(context, provider);
         int[] ids = manager.getAppWidgetIds(component);
         if (ids == null || ids.length == 0) return;
+        RemoteViews views = build(context, provider);
         for (int id : ids) {
-            manager.updateAppWidget(id, build(context, provider));
+            manager.updateAppWidget(id, views);
         }
     }
 
@@ -150,18 +125,5 @@ final class WidgetHelper {
         if (provider == PanelWidgetProvider.class) return PanelWidgetProvider.build(context);
         if (provider == ToggleWidgetProvider.class) return ToggleWidgetProvider.build(context);
         return DimWidgetProvider.build(context);
-    }
-
-    private static void refreshDelayed(Context context) {
-        Context app = context.getApplicationContext();
-        new Handler(Looper.getMainLooper()).postDelayed(() -> refreshAll(app), 420);
-    }
-
-    private static void openApp(Context context) {
-        try {
-            context.startActivity(new Intent(context, MainActivity.class)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
-        } catch (Throwable ignored) {
-        }
     }
 }
