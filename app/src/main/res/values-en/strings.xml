@@ -34,10 +34,10 @@
 
     <string name="schedule">SCHEDULE</string>
     <string name="schedule_enable">Night mode</string>
-    <string name="schedule_hint">Turns on Night during the set window and restores the previous state in the morning.</string>
+    <string name="schedule_hint">Turns on the night profile within the window and restores the previous state in the morning.</string>
     <string name="schedule_from">FROM</string>
     <string name="schedule_to">TO</string>
-    <string name="schedule_summary_on">Today: %1$s — %2$s · 65%% / 25%%</string>
+    <string name="schedule_summary_on">Today: %1$s — %2$s · veil %3$d%% · tint %4$d%%</string>
     <string name="schedule_summary_off">Off</string>
 
     <string name="sleep">SLEEP TIMER</string>
@@ -244,4 +244,16 @@
     <string name="notif_part_extra">Extra Dim %1$d%%</string>
     <string name="notif_part_hw">Brightness %1$d%%</string>
     <string name="notif_no_layers">No layers available — check permissions</string>
+    <string name="schedule_tap_title">Night schedule</string>
+    <string name="schedule_tap_text">Android did not allow night mode to start automatically. Tap to turn it on. Allow \'Alarms &amp; reminders\' so the schedule works on its own.</string>
+    <string name="schedule_active_until">Night is active until %1$s. In the morning the previous state returns — changes made during the night are not kept.</string>
+    <string name="schedule_snoozed">Night postponed until %1$s: dimming was turned on or off manually inside the window.</string>
+    <string name="schedule_exact_needed">No \'Alarms &amp; reminders\' permission: night may start late or ask you to tap a notification. Tap to allow.</string>
+    <string name="schedule_profile">Night profile</string>
+    <string name="schedule_profile_veil">Veil · %1$d%%</string>
+    <string name="schedule_profile_warm">Tint · %1$d%%</string>
+    <string name="schedule_profile_hw">Hardware brightness · %1$d%%</string>
+    <string name="schedule_profile_extra">Extra Dim · %1$d%%</string>
+    <string name="schedule_profile_hint">The schedule applies these values. Extra Dim works only with root.</string>
+    <string name="grant_with_root">Have root? Grant via root</string>
 </resources>

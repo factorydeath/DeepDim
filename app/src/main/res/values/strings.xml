@@ -34,10 +34,10 @@
 
     <string name="schedule">РАСПИСАНИЕ</string>
     <string name="schedule_enable">Ночной режим</string>
-    <string name="schedule_hint">Включает «Ночь» в заданном окне и возвращает прежнее состояние утром.</string>
+    <string name="schedule_hint">Включает ночной профиль в заданном окне и возвращает прежнее состояние утром.</string>
     <string name="schedule_from">С</string>
     <string name="schedule_to">ДО</string>
-    <string name="schedule_summary_on">Сегодня: %1$s — %2$s · 65%% / 25%%</string>
+    <string name="schedule_summary_on">Сегодня: %1$s — %2$s · вуаль %3$d%% · тонировка %4$d%%</string>
     <string name="schedule_summary_off">Выключено</string>
 
     <string name="sleep">ТАЙМЕР СНА</string>
@@ -244,4 +244,16 @@
     <string name="notif_part_extra">Extra Dim %1$d%%</string>
     <string name="notif_part_hw">Яркость %1$d%%</string>
     <string name="notif_no_layers">Слои недоступны — проверьте разрешения</string>
+    <string name="schedule_tap_title">Ночное расписание</string>
+    <string name="schedule_tap_text">Android не дал включить ночной режим автоматически. Нажмите, чтобы включить. Разрешите «Точные будильники», чтобы расписание срабатывало само.</string>
+    <string name="schedule_active_until">Ночь активна до %1$s. Утром вернётся прежнее состояние — изменения, сделанные ночью, не сохранятся.</string>
+    <string name="schedule_snoozed">Ночь отложена до %1$s: затемнение включали или выключали вручную внутри окна.</string>
+    <string name="schedule_exact_needed">Нет разрешения «Точные будильники»: ночь может включиться с опозданием или попросить нажать на уведомление. Нажмите, чтобы разрешить.</string>
+    <string name="schedule_profile">Ночной профиль</string>
+    <string name="schedule_profile_veil">Вуаль · %1$d%%</string>
+    <string name="schedule_profile_warm">Тонировка · %1$d%%</string>
+    <string name="schedule_profile_hw">Аппаратная яркость · %1$d%%</string>
+    <string name="schedule_profile_extra">Extra Dim · %1$d%%</string>
+    <string name="schedule_profile_hint">Эти значения включает расписание. Extra Dim работает только с root.</string>
+    <string name="grant_with_root">Есть root? Выдать через root</string>
 </resources>

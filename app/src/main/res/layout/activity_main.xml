@@ -120,6 +120,18 @@
                     android:text="@string/perm_overlay"
                     android:textColor="#161006"
                     android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/btnGrantRootMain"
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_button_ghost"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="@string/grant_with_root"
+                    android:textColor="@color/text"
+                    android:textSize="13sp" />
             </LinearLayout>
 
             <LinearLayout
@@ -354,6 +366,18 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
                     android:text="@string/schedule_hint" />
+
+                <TextView
+                    android:id="@+id/btnScheduleProfile"
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_button_ghost"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="@string/schedule_profile"
+                    android:textColor="@color/text"
+                    android:textSize="13sp" />
             </LinearLayout>
 
             <LinearLayout
