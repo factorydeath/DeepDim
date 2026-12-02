@@ -1,99 +1,102 @@
 # DeepDim
 
-Android-приложение, которое затемняет экран **ниже системного минимума
-яркости**. Затемнение складывается из независимых слоёв:
+**English** · [Русский](README.ru.md)
 
-1. **Вуаль** — полноэкранный оверлей (`TYPE_APPLICATION_OVERLAY`). Глубина
-   задаётся прозрачностью окна. На Android 12+ система пропускает касания сквозь
-   чужое окно, только если оно не плотнее ~80%, поэтому обычная вуаль ограничена
-   этим пределом.
-2. **Accessibility-оверлей** — `TYPE_ACCESSIBILITY_OVERLAY`: доверенное окно,
-   перекрывает системные панели, не скрывается `hideOverlayWindows()` и может быть
-   плотнее 80%.
-3. **Системный Extra Dim** — `reduce_bright_colors_*` через root, до 80%.
-4. **Аппаратная яркость** — `Settings.System`, `DisplayManager.setBrightness`
-   (Android 16.1+) или `/sys/class/backlight` через root, не ниже 3%.
-5. **Тёплая тонировка** — янтарный оттенок вуали.
+[![Android CI](https://github.com/factorydeath/DeepDim/actions/workflows/android.yml/badge.svg)](https://github.com/factorydeath/DeepDim/actions/workflows/android.yml)
+[![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-## Возможности
+![DeepDim](docs/banner.png)
 
-- Круговой регулятор глубины и отдельные слайдеры слоёв.
-- Пресеты: Чтение, Ночь, Кино, Макс, Выкл.
-- Таймер сна на 15/30/60/90 минут с обратным отсчётом в уведомлении.
-- Ночное расписание с настраиваемым профилем и возвратом прежнего состояния утром.
-- Плитка быстрых настроек, ярлыки и четыре виджета: пресеты, мини, панель,
-  переключатель.
-- Правила для отдельных приложений: дополнительная вуаль и тонировка.
-- Управление кнопками громкости — только когда нет звонка и не играет звук,
-  направление настраивается.
-- Режим «Чистые скриншоты»: вместо вуали работают Extra Dim (с root) или
-  системная яркость, затемнение не попадает в скриншоты.
-- Карточка доступов, выдача разрешений через root по кнопке, диагностика su,
-  SELinux, подсветки и системных настроек.
-- Русский и английский интерфейс.
-- Без сети, рекламы и телеметрии.
+DeepDim dims an Android screen below the system brightness floor. Five layers —
+veil, Accessibility overlay, Extra Dim, backlight and warm tint — stack
+independently, so the screen can go much darker than the brightness slider
+allows while keeping a reliable way back.
 
-## Безопасность
+## Features
 
-Если экран стал слишком тёмным:
+- **Layered dimming** — veil, Accessibility overlay, Extra Dim, backlight and
+  warm tint, each with its own level.
+- **Presets** — Reading, Night, Cinema, Max, Off.
+- **Automation** — sleep timer with a countdown notification, and a night
+  schedule that restores the previous state in the morning.
+- **Quick access** — Quick Settings tile, launcher shortcuts, four widgets.
+- **Per-app rules** — extra veil and tint for selected apps.
+- **Volume keys** — adjust dimming when nothing is playing (optional).
+- **Clean screenshots** — dimming that stays out of screen captures.
+- **Optional root** — Extra Dim, direct backlight control, one-tap permission
+  grants.
+- **Offline by design** — no `INTERNET` permission, ads or telemetry; Russian
+  and English UI.
 
-- **Плавающая кнопка** у правого края: удержание выключает затемнение. При вуали
-  от 80% она видна всегда.
-- **Подтверждение глубокого режима.** При переходе в глубокое затемнение поверх
-  вуали появляется плашка с отсчётом 10 секунд; без нажатия затемнение
-  откатывается к прежнему состоянию.
-- **Три нажатия «тише»** подряд — аварийное выключение (со службой Accessibility).
-- **«Выключить»** в уведомлении.
+## Layers
 
-Аппаратная яркость и Extra Dim переживают процесс, поэтому их исходные значения
-записываются в журнал до изменения. Если процесс завершился с применёнными
-слоями, они откатываются при следующем запуске, а сервис восстанавливает
-затемнение, если оно было включено. После перезагрузки затемнение возвращается
-только при включённой настройке «Восстанавливать после перезагрузки».
+| Layer | Mechanism | Limit | Requires |
+| --- | --- | --- | --- |
+| Veil | `TYPE_APPLICATION_OVERLAY`, depth is the window alpha | 80% touch-through cap; 95% with the Accessibility overlay | Overlay permission |
+| Accessibility overlay | `TYPE_ACCESSIBILITY_OVERLAY`, above system bars, unaffected by `hideOverlayWindows()` | 95% | Accessibility service |
+| Extra Dim | `reduce_bright_colors_*` | 80% | Root |
+| Backlight | `Settings.System`, `DisplayManager` (API 36.1+), `/sys/class/backlight` | 3% floor | `WRITE_SETTINGS` or root |
+| Warm tint | Amber tone inside the veil | 30% of veil opacity | — |
 
-## Установка
+The touch-through limit, the rollback journal and the deep-mode confirmation are
+described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Safety
+
+Deep dimming can make a screen hard to read, so every way in has a way out:
+
+- hold the floating handle at the right edge to turn dimming off — it stays
+  visible at high veil levels;
+- deep mode asks for confirmation and rolls back on its own after 10 seconds
+  without a tap;
+- three Volume Down presses (with the Accessibility service) or the notification
+  action turn it off immediately;
+- system brightness and Extra Dim are journalled before they change and restored
+  after a crash, Force stop or reboot.
+
+## Requirements
+
+Android 8.0 (API 26) or newer. Root is optional and is never requested without
+an explicit tap.
+
+## Build
 
 ```bash
-adb install -r DeepDim-<версия>.apk
+git clone https://github.com/factorydeath/DeepDim.git
+cd DeepDim
+./gradlew assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Root не запрашивается автоматически: кнопка «Есть root? Выдать через root» на
-главном экране или «Проверить root» в настройках проверяет su и выдаёт нужные
-разрешения.
+JDK 17 and Android SDK 37 (`platforms;android-37.0`, `build-tools;37.0.0`) are
+required. The version is read from `version.properties`. `./gradlew
+testDebugUnitTest lintDebug` runs the JVM tests and lint.
 
-### Служба Accessibility
-
-Необязательна. Даёт оверлей поверх системных панелей, аварийное выключение,
-управление громкостью и определение активного приложения без доступа к
-статистике.
-
-На Android 13+ для APK, установленных из файла, включение службы заблокировано
-как «ограниченная настройка». Чтобы разрешить: «Настройки → Приложения →
-DeepDim → ⋮ → Разрешить ограниченные настройки», затем включите службу в
-«Спец. возможностях». С root или adb:
-`appops set com.deepdim ACCESS_RESTRICTED_SETTINGS allow`.
-
-## Сборка
-
-Нужны JDK 17+ и Android SDK (platform android-37.0, build-tools 37.0.0).
-Версия задаётся в `version.properties`.
+Release builds take the signing key from the environment and fail if it is
+missing:
 
 ```bash
-./gradlew assembleDebug testDebugUnitTest lintDebug
+export DEEPDIM_KEYSTORE_FILE=/path/to/deepdim.jks
+export DEEPDIM_KEYSTORE_PASSWORD=...
+export DEEPDIM_KEY_ALIAS=deepdim
+export DEEPDIM_KEY_PASSWORD=...
 ./gradlew assembleRelease
 ```
 
-Сборка без Gradle: `./tools/build_apk.sh` (или `--unsigned` для проверочного
-APK без подписи).
+`tools/build_apk.sh` builds the same APK without Gradle
+(aapt2 → javac → d8 → zipalign → apksigner); pass `--unsigned` for a build-check
+artifact.
 
-Для подписанного релиза задайте в переменных окружения или в
-`~/.gradle/gradle.properties`:
+## Project layout
 
-```properties
-DEEPDIM_KEYSTORE_FILE=/путь/к/deepdim.jks
-DEEPDIM_KEYSTORE_PASSWORD=...
-DEEPDIM_KEY_ALIAS=deepdim
-DEEPDIM_KEY_PASSWORD=...
-```
+| Path | Contents |
+| --- | --- |
+| `app/src/main/java/com/deepdim/` | Application code (plain Java, no AndroidX) |
+| `app/src/main/res/` | Layouts, drawables, strings (ru/en) |
+| `app/src/test/java/com/deepdim/` | JVM unit tests for state and safety logic |
+| `docs/` | Banner and architecture notes |
+| `tools/build_apk.sh` | Build without Gradle |
 
-Без них сборка релиза останавливается с ошибкой.
+## License
+
+MIT. See [LICENSE](LICENSE).
