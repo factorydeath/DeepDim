@@ -51,8 +51,8 @@ Deep dimming can make a screen hard to read, so every way in has a way out:
   without a tap;
 - three Volume Down presses (with the Accessibility service) or the notification
   action turn it off immediately;
-- system brightness and Extra Dim are journalled before they change and restored
-  after a crash, Force stop or reboot.
+- system brightness, sysfs backlight and Extra Dim are journalled before they
+  change and restored after a crash, Force stop or reboot.
 
 ## Requirements
 
